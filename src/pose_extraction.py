@@ -146,8 +146,12 @@ def smooth_sequence(frames: list[FrameData], window: int = 5) -> list[FrameData]
                     x, y, z, v = w.landmarks[name]
                     xs.append(x); ys.append(y); zs.append(z); vs.append(v)
             if xs:
+                # Positions are averaged, but visibility stays this frame's
+                # own value, so a landmark that is hidden *now* still reads
+                # as hidden (features.py gates on it).
+                own_v = f.landmarks[name][3] if name in f.landmarks else float(np.mean(vs))
                 new_landmarks[name] = (float(np.mean(xs)), float(np.mean(ys)),
-                                        float(np.mean(zs)), float(np.mean(vs)))
+                                        float(np.mean(zs)), float(own_v))
             elif name in f.landmarks:
                 new_landmarks[name] = f.landmarks[name]
 
