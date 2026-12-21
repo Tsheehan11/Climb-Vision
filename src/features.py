@@ -81,23 +81,57 @@ def base_of_support_x_range(landmarks: dict) -> tuple[float, float] | None:
     return (min(xs), max(xs))
 
 
+FOOT_LANDMARKS = ("LEFT_ANKLE", "RIGHT_ANKLE", "LEFT_FOOT_INDEX", "RIGHT_FOOT_INDEX")
+
+
+def min_foot_visibility(landmarks: dict) -> float:
+    """Lowest MediaPipe visibility among the foot landmarks (0 if none)."""
+    vals = [landmarks[n][3] for n in FOOT_LANDMARKS if n in landmarks]
+    return min(vals) if vals else 0.0
+
+
+def _fps(frames: list[FrameData]) -> float:
+    for a, b in zip(frames, frames[1:]):
+        dt = b.timestamp_s - a.timestamp_s
+        if dt > 0:
+            return 1.0 / dt
+    return 30.0
+
+
 def detect_com_over_base_violations(
     frames: list[FrameData],
     margin_ratio: float = 0.15,
     min_duration_frames: int = 3,
+    min_duration_s: float = 0.5,
+    min_foot_vis: float = 0.55,
 ) -> list[TechniqueFlag]:
     """
     Flags stretches where the estimated COM x-position drifts outside the
     base-of-support x-range by more than `margin_ratio` * body_scale, for
-    at least `min_duration_frames` consecutive frames (filters out
-    single-frame noise rather than real weight-shift-away-from-wall events).
+    at least `min_duration_s` seconds (and never fewer than
+    `min_duration_frames` frames), which filters out single-frame noise and
+    brief mid-move transients.
+
+    Frames where any foot landmark has visibility below `min_foot_vis` are
+    skipped (they break a run): the base of support can't be trusted when
+    the feet are off-screen, hidden, or hallucinated.
+
+    Defaults come from the Oct 2026 review of 50 flags on four real clips
+    (analysis/flag_review.csv): the old settings (3 frames, no visibility
+    gate) gave 36 false positives, almost all from the climber being
+    partly out of frame, phantom skeletons on holds, walking to/from the
+    wall, or the camera being handled. With a 0.55 foot-visibility gate
+    and a 0.5 s minimum, none of those 36 survive and all 6 plausibly
+    correct flags do. These were fitted on the same four clips, so check
+    them on new footage before trusting them.
     """
+    min_frames = max(min_duration_frames, int(round(min_duration_s * _fps(frames))))
     flags = []
     violation_run = []
 
     for f in frames:
         if not f.detected:
-            _flush_run(violation_run, flags)
+            _flush_run(violation_run, flags, min_frames)
             violation_run = []
             continue
 
@@ -105,8 +139,9 @@ def detect_com_over_base_violations(
         base = base_of_support_x_range(f.landmarks)
         scale = _body_scale(f.landmarks)
 
-        if com is None or base is None or scale is None or scale == 0:
-            _flush_run(violation_run, flags)
+        if (com is None or base is None or scale is None or scale == 0
+                or min_foot_visibility(f.landmarks) < min_foot_vis):
+            _flush_run(violation_run, flags, min_frames)
             violation_run = []
             continue
 
@@ -119,10 +154,10 @@ def detect_com_over_base_violations(
             severity = min(1.0, overshoot / (scale + 1e-6))
             violation_run.append((f, severity))
         else:
-            _flush_run(violation_run, flags, min_duration_frames)
+            _flush_run(violation_run, flags, min_frames)
             violation_run = []
 
-    _flush_run(violation_run, flags, min_duration_frames)
+    _flush_run(violation_run, flags, min_frames)
     return flags
 
 
