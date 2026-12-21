@@ -1,3 +1,7 @@
-mediapipe>=0.10.30
-opencv-python>=4.10
+# Pinned to the 0.10.x line the pose code was tested on (0.10.33).
+# MediaPipe 1.x is out but untested here; raise this cap after a test run.
+mediapipe>=0.10.30,<0.11
+# MediaPipe itself depends on opencv-contrib-python. Installing opencv-python
+# alongside it puts two copies of cv2 in one environment, which can clash.
+opencv-contrib-python>=4.10
 numpy>=2.0
