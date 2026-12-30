@@ -174,6 +174,9 @@ python scripts/summarize_stability.py    # one row per clip -> analysis/stabilit
 python scripts/review_flags.py "videos/*.mp4"   # contact sheets for each COM-over-base flag
 ```
 
+If a spotter or other climbers are in the shot, add `--people 3`: it tracks
+everyone and analyzes the person who climbs.
+
 Name clips `..._fall.mp4` / `..._send.mp4` and the summary also checks the
 detected outcome against the real one.
 
@@ -199,6 +202,7 @@ climb-vision/
 ├── main.py                  # CLI entry point
 ├── src/
 │   ├── pose_extraction.py   # MediaPipe wrapper: video -> per-frame keypoints
+│   ├── people.py            # picks the climber when others are in the shot
 │   ├── kinematics.py        # keypoints -> COM/limb tracks; is a climber on the wall?
 │   ├── stability.py         # per-frame instability score + events
 │   ├── falls.py             # drops, fall vs. dismount, lead-up to each drop

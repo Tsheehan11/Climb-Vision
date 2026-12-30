@@ -29,13 +29,14 @@ from src.overlay import render_annotated_video
 from src.pose_extraction import extract_pose_sequence, video_info
 
 
-def run(video_path: str, out_path: str, report_path: str, model_path: str, render: bool = True):
+def run(video_path: str, out_path: str, report_path: str, model_path: str, render: bool = True,
+        people: int = 1):
     # Make sure the output folder exists (out_path and report_path share
     # a parent dir by default — see argument setup below)
     Path(report_path).parent.mkdir(parents=True, exist_ok=True)
 
     print(f"[1/4] Extracting pose from {video_path} ...")
-    raw = extract_pose_sequence(video_path, model_path=model_path)
+    raw = extract_pose_sequence(video_path, model_path=model_path, max_people=people)
     detected_count = sum(1 for f in raw if f.detected)
     print(f"      {detected_count}/{len(raw)} frames had a detected pose")
 
@@ -87,6 +88,9 @@ if __name__ == "__main__":
                               "(see src/pose_extraction.py header for download link)")
     parser.add_argument("--no-video", action="store_true",
                          help="Write the report only; skip rendering the annotated video")
+    parser.add_argument("--people", type=int, default=1,
+                         help="Most people visible at once. Above 1, tracks everyone and "
+                              "analyzes the one who climbs (default: 1)")
     args = parser.parse_args()
 
     if args.out and args.report:
@@ -99,7 +103,7 @@ if __name__ == "__main__":
         report_path = str(clip_dir / "report.json")
 
     try:
-        run(args.video, out_path, report_path, args.model, render=not args.no_video)
+        run(args.video, out_path, report_path, args.model, render=not args.no_video, people=args.people)
     except FileNotFoundError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)

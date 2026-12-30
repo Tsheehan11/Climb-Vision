@@ -23,9 +23,11 @@ to (x, y, z, visibility) in normalized image coordinates (0-1).
 import cv2
 import mediapipe as mp
 import numpy as np
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision as mp_vision
+
+from src.people import follow_climber
 
 # 33-point MediaPipe pose landmark order (index position = enum value)
 POSE_LANDMARK_NAMES = [
@@ -80,6 +82,7 @@ def extract_pose_sequence(
     video_path: str,
     model_path: str = "pose_landmarker.task",
     min_confidence: float = 0.5,
+    max_people: int = 1,
 ) -> list[FrameData]:
     """
     Run MediaPipe's PoseLandmarker over every frame of the video.
@@ -87,52 +90,52 @@ def extract_pose_sequence(
     Returns a list of FrameData, one per frame, in order. Frames where no
     person was detected still get an entry (detected=False) so downstream
     code can keep frame indices aligned with timestamps.
+
+    With `max_people` above 1 the model looks for that many people and
+    people.follow_climber picks the one who climbs. MediaPipe only smooths
+    landmarks over time when it looks for one person, so expect more jitter.
     """
     cap = cv2.VideoCapture(video_path)
     if not cap.isOpened():
         raise FileNotFoundError(f"Could not open video: {video_path}")
 
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    fps, aspect = video_info(video_path)
 
     base_options = mp_python.BaseOptions(model_asset_path=model_path)
     options = mp_vision.PoseLandmarkerOptions(
         base_options=base_options,
         running_mode=mp_vision.RunningMode.VIDEO,
+        num_poses=max_people,
         min_pose_detection_confidence=min_confidence,
         min_tracking_confidence=min_confidence,
     )
 
-    results_out: list[FrameData] = []
+    candidates: list[list[dict]] = []  # per frame, one landmark dict per person
 
     with mp_vision.PoseLandmarker.create_from_options(options) as landmarker:
-        frame_idx = 0
         while True:
             ok, frame = cap.read()
             if not ok:
                 break
-
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-            timestamp_ms = int((frame_idx / fps) * 1000)
-
-            result = landmarker.detect_for_video(mp_image, timestamp_ms)
-            timestamp = frame_idx / fps
-
-            if result.pose_landmarks:
-                lm = result.pose_landmarks[0]  # first detected person
-                landmarks = {}
-                for name in RELEVANT_LANDMARKS:
-                    point = lm[LANDMARK_INDEX[name]]
-                    visibility = getattr(point, "visibility", 1.0)
-                    landmarks[name] = (point.x, point.y, point.z, visibility)
-                results_out.append(FrameData(frame_idx, timestamp, landmarks, detected=True))
-            else:
-                results_out.append(FrameData(frame_idx, timestamp, {}, detected=False))
-
-            frame_idx += 1
+            result = landmarker.detect_for_video(mp_image, int(len(candidates) / fps * 1000))
+            candidates.append([_relevant(lm) for lm in result.pose_landmarks])
 
     cap.release()
-    return results_out
+    if max_people > 1:
+        poses = follow_climber(candidates, fps, aspect)
+    else:
+        poses = [c[0] if c else None for c in candidates]
+    return [FrameData(i, i / fps, p or {}, detected=p is not None) for i, p in enumerate(poses)]
+
+
+def _relevant(landmarks) -> dict:
+    out = {}
+    for name in RELEVANT_LANDMARKS:
+        point = landmarks[LANDMARK_INDEX[name]]
+        out[name] = (point.x, point.y, point.z, getattr(point, "visibility", 1.0))
+    return out
 
 
 def smooth_sequence(frames: list[FrameData], window: int = 5) -> list[FrameData]:
