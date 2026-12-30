@@ -98,23 +98,26 @@ def _fps(frames: list[FrameData]) -> float:
     return 30.0
 
 
-def detect_com_over_base_violations(
+def find_com_over_base_runs(
     frames: list[FrameData],
     margin_ratio: float = 0.15,
     min_duration_frames: int = 3,
     min_duration_s: float = 0.5,
     min_foot_vis: float = 0.55,
-) -> list[TechniqueFlag]:
+) -> list[list[tuple[FrameData, float]]]:
     """
-    Flags stretches where the estimated COM x-position drifts outside the
+    Finds stretches where the estimated COM x-position drifts outside the
     base-of-support x-range by more than `margin_ratio` * body_scale, for
     at least `min_duration_s` seconds (and never fewer than
     `min_duration_frames` frames), which filters out single-frame noise and
-    brief mid-move transients.
+    brief mid-move transients. Each run is a list of (frame, severity).
 
     Frames where any foot landmark has visibility below `min_foot_vis` are
     skipped (they break a run): the base of support can't be trusted when
     the feet are off-screen, hidden, or hallucinated.
+
+    main.py and scripts/review_flags.py both use this, so the flags being
+    reviewed are always the flags in the report.
 
     Defaults come from the Oct 2026 review of 50 flags on four real clips
     (analysis/flag_review.csv): the old settings (3 frames, no visibility
@@ -126,47 +129,43 @@ def detect_com_over_base_violations(
     them on new footage before trusting them.
     """
     min_frames = max(min_duration_frames, int(round(min_duration_s * _fps(frames))))
-    flags = []
-    violation_run = []
-
+    runs, run = [], []
     for f in frames:
-        if not f.detected:
-            _flush_run(violation_run, flags, min_frames)
-            violation_run = []
+        severity = _violation_severity(f, margin_ratio, min_foot_vis)
+        if severity is not None:
+            run.append((f, severity))
             continue
-
-        com = estimate_center_of_mass(f.landmarks)
-        base = base_of_support_x_range(f.landmarks)
-        scale = _body_scale(f.landmarks)
-
-        if (com is None or base is None or scale is None or scale == 0
-                or min_foot_visibility(f.landmarks) < min_foot_vis):
-            _flush_run(violation_run, flags, min_frames)
-            violation_run = []
-            continue
-
-        margin = margin_ratio * scale
-        lo, hi = base[0] - margin, base[1] + margin
-        com_x = com[0]
-
-        if com_x < lo or com_x > hi:
-            overshoot = min(abs(com_x - lo), abs(com_x - hi)) if com_x < lo or com_x > hi else 0
-            severity = min(1.0, overshoot / (scale + 1e-6))
-            violation_run.append((f, severity))
-        else:
-            _flush_run(violation_run, flags, min_frames)
-            violation_run = []
-
-    _flush_run(violation_run, flags, min_frames)
-    return flags
+        if len(run) >= min_frames:
+            runs.append(run)
+        run = []
+    if len(run) >= min_frames:
+        runs.append(run)
+    return runs
 
 
-def _flush_run(run, flags_out, min_duration=3):
-    if len(run) >= min_duration:
-        # Report the peak-severity frame in the run as the flag point
-        worst = max(run, key=lambda r: r[1])
-        f, severity = worst
-        flags_out.append(TechniqueFlag(
+def _violation_severity(f: FrameData, margin_ratio: float, min_foot_vis: float) -> float | None:
+    """0-1 overshoot if this frame is a violation, None if it isn't or can't be judged."""
+    if not f.detected:
+        return None
+    com = estimate_center_of_mass(f.landmarks)
+    base = base_of_support_x_range(f.landmarks)
+    scale = _body_scale(f.landmarks)
+    if com is None or base is None or not scale or min_foot_visibility(f.landmarks) < min_foot_vis:
+        return None
+    margin = margin_ratio * scale
+    lo, hi = base[0] - margin, base[1] + margin
+    if lo <= com[0] <= hi:
+        return None
+    return min(1.0, min(abs(com[0] - lo), abs(com[0] - hi)) / (scale + 1e-6))
+
+
+def detect_com_over_base_violations(frames: list[FrameData], **thresholds) -> list[TechniqueFlag]:
+    """One flag per run from `find_com_over_base_runs` (same keyword
+    thresholds), reported at the run's peak-severity frame."""
+    flags = []
+    for run in find_com_over_base_runs(frames, **thresholds):
+        f, severity = max(run, key=lambda r: r[1])
+        flags.append(TechniqueFlag(
             frame_idx=f.frame_idx,
             timestamp_s=f.timestamp_s,
             flag_type="com_over_base",
@@ -174,3 +173,4 @@ def _flush_run(run, flags_out, min_duration=3):
             message="Center of mass drifted outside base of support "
                     "(reaching/leaning away from the wall)",
         ))
+    return flags
