@@ -60,6 +60,18 @@ rules were written (`analysis/climb_type_labels.csv`,
 | Overhang, not entered by hand | 10 | 7 | 0 | 3 |
 | Vertical, not entered by hand | 5 | 0 | 0 | 5 |
 
+A second check used footage the rules were not built on: the 22 climbs of
+[The Way Up](https://doi.org/10.5281/zenodo.15196867) (Maschek and Schedl, 2025,
+CC BY 4.0). They are filmed from behind at normal speed, by 10 climbers on two
+routes up one vertical wall. With no rule changes:
+
+- **Movement:** all 22 are called static, with no false dynamic moves in about
+  26 minutes of video. The dataset's hold records support that: apart from short
+  gaps in 4 climbs, a hand is always on a hold.
+- **Wall angle:** 1 is correctly called vertical, 21 get no answer, 0 are wrong.
+
+Per-clip results are in `analysis/climb_type_results_wayup.csv`.
+
 What this does and does not show:
 
 - **Spotting dynamic moves is not proven.** No clip shows a real leap: the
