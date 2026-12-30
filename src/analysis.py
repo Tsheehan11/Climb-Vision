@@ -14,6 +14,7 @@ import numpy as np
 from src.falls import Drop, classify_drop, describe_lead_up, detect_drops
 from src.features import TechniqueFlag, detect_com_over_base_violations
 from src.kinematics import Kinematics, build_kinematics, label_on_wall, runs_of
+from src.outcome import Outcome, judge_outcome
 from src.pose_extraction import FrameData, smooth_sequence
 from src.stability import (EVENT_SCORE, StabilityEvent, StabilityTrack,
                            compute_stability, detect_events)
@@ -28,9 +29,11 @@ class Analysis:
     drops: list[Drop]
     flags: list[TechniqueFlag]       # v1 COM-over-base flags, on-wall frames only
     summary: dict
+    outcome: Outcome                 # how the last attempt ended
 
     def to_report(self) -> dict:
         return {
+            "outcome": self.outcome.to_report(),
             "summary": self.summary,
             "drops": [asdict(d) for d in self.drops],
             "instability_events": [asdict(e) for e in self.events],
@@ -40,7 +43,8 @@ class Analysis:
         }
 
 
-def analyze(raw: list[FrameData], fps: float) -> Analysis:
+def analyze(raw: list[FrameData], fps: float,
+            finish: tuple[float, float] | None = None) -> Analysis:
     frames = smooth_sequence(raw)
     kin = build_kinematics(raw, frames, fps)
     drops = detect_drops(kin)
@@ -54,7 +58,8 @@ def analyze(raw: list[FrameData], fps: float) -> Analysis:
 
     flags = detect_com_over_base_violations(frames, frame_mask=kin.on_wall)
     return Analysis(frames, kin, stability, events, drops, flags,
-                    _summarize(kin, stability, events, drops))
+                    _summarize(kin, stability, events, drops),
+                    judge_outcome(kin, drops, raw, finish))
 
 
 def _summarize(kin: Kinematics, st: StabilityTrack, events, drops) -> dict:

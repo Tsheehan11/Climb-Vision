@@ -170,6 +170,41 @@ you were unstable just before letting go, were moving sideways at release,
 tumbled, or were thrown sideways in the air; otherwise it is a dismount.
 These rules were set on four clips, so treat the label as a first guess.
 
+## Send, fall or gave up?
+
+`report.json` has an `outcome` with a result, a confidence and the reasons
+(`src/outcome.py`):
+
+| Result | When |
+|---|---|
+| `send` | Both hands on the marked finish hold for 1 s (high confidence). If no finish is marked, both hands together at the highest point reached, then coming down (low confidence) |
+| `fall` | A drop that looks uncontrolled (see the drop rules above), without a send first |
+| `gave_up` | Came down in control without both hands on the marked finish |
+| `unknown` | The clip doesn't show the ending, or the finish isn't marked and nothing suggests a send |
+
+Mark the finish hold with its position as fractions of the frame, from the top
+left. This needs a static camera:
+
+```bash
+python main.py path/to/climb.mp4 --finish 0.42,0.10
+```
+
+A drop faster than gravity allows is ignored, because it means the tracker
+jumped to another person or onto a hold.
+
+To score results against labels made by watching the clips:
+
+```bash
+python scripts/score_outcomes.py analysis/outcome_labels.csv
+```
+
+**What has been checked.** The rules pass tests on synthetic poses. On 25 stock
+clips, 23 don't show an ending and all 23 correctly got `unknown`; nobody could
+label the other two with confidence. So send and fall accuracy on real video has
+**not been measured yet** for these rules. Known problems: the tracker can follow
+a bystander instead of the climber, a low jump-off can be too slow to count as a
+drop, and a panning camera makes heights unreliable.
+
 ## Project structure
 
 ```
@@ -180,6 +215,7 @@ climb-vision/
 │   ├── kinematics.py        # keypoints -> COM/limb tracks; is a climber on the wall?
 │   ├── stability.py         # per-frame instability score + events
 │   ├── falls.py             # drops, fall vs. dismount, lead-up to each drop
+│   ├── outcome.py           # send / fall / gave_up / unknown
 │   ├── features.py          # v1 COM-over-base heuristic
 │   ├── analysis.py          # runs the above in order, builds the report
 │   └── overlay.py           # draws skeleton + status + banners onto the video
