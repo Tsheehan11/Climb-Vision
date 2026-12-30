@@ -12,17 +12,17 @@ CLIMBING = {"high_foot": 0.15}
 
 
 def test_clip_that_starts_mid_wall_is_all_climbing():
-    kin = analyze(clip([(120, CLIMBING)]), FPS).kin
+    kin = analyze(clip([(120, CLIMBING)]), FPS, 1.0).kin
     assert not kin.mat_seen
     assert kin.on_wall.all()
 
 
 def test_standing_on_the_mat_is_not_climbing():
-    kin = analyze(clip([(60, {}), (60, {**CLIMBING, "up": 0.15})]), FPS).kin
+    kin = analyze(clip([(60, {}), (60, {**CLIMBING, "up": 0.15})]), FPS, 1.0).kin
     assert kin.mat_seen
     assert not kin.on_wall[:55].any()
     assert kin.on_wall[65:].all()
 
 
 def test_nobody_leaves_the_mat():
-    assert not analyze(clip([(120, {})]), FPS).kin.on_wall.any()
+    assert not analyze(clip([(120, {})]), FPS, 1.0).kin.on_wall.any()

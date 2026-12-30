@@ -87,7 +87,8 @@ def _wrists_visible(raw: list[FrameData]) -> np.ndarray:
 
 def _finish_control(k: Kinematics, usable: np.ndarray,
                     finish: tuple[float, float]) -> tuple[int, int] | None:
-    dist = np.linalg.norm(k.wrists - np.array(finish), axis=2) / k.scale[:, None]
+    target = np.array([finish[0] * k.aspect, finish[1]])      # to the units of k.wrists
+    dist = np.linalg.norm(k.wrists - target, axis=2) / k.scale[:, None]
     return _held(usable & (np.nan_to_num(dist, nan=np.inf) <= FINISH_RADIUS).all(axis=1), k.fps)
 
 
@@ -120,7 +121,7 @@ def judge_outcome(k: Kinematics, drops: list[Drop], raw: list[FrameData],
                   finish: tuple[float, float] | None = None) -> Outcome:
     """
     Outcome of the last attempt in the clip. `finish` is the finish hold in
-    normalized image coordinates (0-1), if someone marked it.
+    fractions of frame width and height, if someone marked it.
     `drops` must already have been through falls.classify_drop().
     """
     real = [d for d in drops if is_physical(d)]

@@ -62,8 +62,8 @@ LAND_ASIDE = (1.5, FLOOR_HIP_Y, FLOOR_HIP_Y, {"x0": 0.75})
 FINISH = (0.5, TOP_HIP_Y - SCALE - 0.12)     # where the matched hands are
 
 
-def outcome(*segments, finish=None):
-    return analyze(clip(*segments), FPS, finish).outcome
+def outcome(*segments, finish=None, aspect=1.0):
+    return analyze(clip(*segments), FPS, aspect, finish).outcome
 
 
 def test_thrown_off_sideways_is_a_fall():
@@ -73,6 +73,11 @@ def test_thrown_off_sideways_is_a_fall():
 def test_marked_finish_held_is_a_send():
     o = outcome(STAND, CLIMB, MATCH, JUMP, LAND, finish=FINISH)
     assert (o.result, o.confidence) == ("send", "high")
+
+
+@pytest.mark.parametrize("aspect", [9 / 16, 16 / 9])
+def test_marked_finish_works_for_portrait_and_landscape(aspect):
+    assert outcome(STAND, CLIMB, MATCH, JUMP, LAND, finish=FINISH, aspect=aspect).result == "send"
 
 
 def test_send_counts_even_if_the_way_down_is_messy():

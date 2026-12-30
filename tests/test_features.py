@@ -38,24 +38,45 @@ def clip(segments):
 
 def test_sustained_lean_is_flagged():
     frames = clip([(30, {}), (30, {"com_shift": 0.2}), (30, {})])  # 1 s lean
-    assert len(detect_com_over_base_violations(frames)) == 1
+    assert len(detect_com_over_base_violations(frames, 1.0)) == 1
 
 
 def test_brief_lean_is_ignored():
     frames = clip([(30, {}), (6, {"com_shift": 0.2}), (30, {})])  # 0.2 s
-    assert detect_com_over_base_violations(frames) == []
+    assert detect_com_over_base_violations(frames, 1.0) == []
 
 
 def test_lean_with_hidden_feet_is_ignored():
     frames = clip([(30, {}), (30, {"com_shift": 0.2, "foot_vis": 0.3}), (30, {})])
-    assert detect_com_over_base_violations(frames) == []
+    assert detect_com_over_base_violations(frames, 1.0) == []
 
 
 def test_balanced_clip_has_no_flags():
-    assert detect_com_over_base_violations(clip([(90, {})])) == []
+    assert detect_com_over_base_violations(clip([(90, {})]), 1.0) == []
 
 
-def test_old_behaviour_still_available():
-    frames = clip([(30, {}), (6, {"com_shift": 0.2, "foot_vis": 0.3}), (30, {})])
-    flags = detect_com_over_base_violations(frames, min_duration_s=0, min_foot_vis=0)
-    assert len(flags) == 1
+def test_flicker_does_not_split_a_lean():
+    lean = {"com_shift": 0.2}
+    frames = clip([(30, lean), (4, {**lean, "foot_vis": 0.1}), (30, lean)])
+    assert len(detect_com_over_base_violations(frames, 1.0)) == 1
+
+
+def test_one_visible_foot_is_enough():
+    frames = clip([(30, {}), (30, {"com_shift": 0.2}), (30, {})])
+    for f in frames:  # the hidden far foot is guessed to be under the hips
+        for part in ("ANKLE", "FOOT_INDEX"):
+            f.landmarks[f"RIGHT_{part}"] = (f.landmarks["RIGHT_HIP"][0], 0.8, 0, 0.1)
+    flags = detect_com_over_base_violations(frames, 1.0)
+    assert any(30 <= f.frame_idx < 60 for f in flags)
+
+
+def test_same_pose_gives_same_severity_in_any_frame_shape():
+    def flags(aspect):
+        frames = clip([(30, {}), (30, {"com_shift": 0.2}), (30, {})])
+        for f in frames:  # the same body in the middle of a wider or narrower frame
+            f.landmarks = {k: (0.5 + (x - 0.5) / aspect, y, z, v)
+                           for k, (x, y, z, v) in f.landmarks.items()}
+        return detect_com_over_base_violations(frames, aspect)
+    portrait, landscape = flags(9 / 16), flags(16 / 9)
+    assert len(portrait) == len(landscape) == 1
+    assert abs(portrait[0].severity - landscape[0].severity) < 1e-6

@@ -83,7 +83,7 @@ def render_annotated_video(video_path: str, out_path: str, analysis, drop_persis
             for p in pts.values():
                 cv2.circle(frame, p, int(4 * fs) + 1, joint, -1)
             if tracked and not np.isnan(kin.com[i, 0]):
-                cv2.circle(frame, (int(kin.com[i, 0] * w), int(kin.com[i, 1] * h)),
+                cv2.circle(frame, (int(kin.com[i, 0] / kin.aspect * w), int(kin.com[i, 1] * h)),
                            int(9 * fs) + 1, (0, 255, 255), -1)
 
         # banners: a drop outranks an instability event

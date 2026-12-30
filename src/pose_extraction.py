@@ -10,10 +10,11 @@ SETUP: this needs the pose_landmarker model file, which isn't bundled
 with the pip package. Download once:
 
     curl -o pose_landmarker.task \
-      https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task
+      https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task
 
-(There's also a `_full` and `_heavy` variant — lite is fine to start,
-swap in `_full` later if you want more accuracy at the cost of speed.)
+(`_lite` is a little faster but swaps legs and loses the climber more often.
+`_heavy` places hidden joints better but is 2.5x slower, and its lower
+visibility scores don't suit the 0.5 cut-off in features.py.)
 
 Output: a list of per-frame dicts, one per frame, each mapping landmark name
 to (x, y, z, visibility) in normalized image coordinates (0-1).
@@ -58,6 +59,21 @@ class FrameData:
     timestamp_s: float
     landmarks: dict  # name -> (x, y, z, visibility), None if not detected
     detected: bool = True
+
+
+def video_info(video_path: str) -> tuple[float, float]:
+    """(fps, aspect), where aspect is width / height of the frames as decoded.
+
+    Landmark x is a fraction of the width and y of the height, so x has to be
+    multiplied by aspect before it is compared or combined with y.
+    """
+    cap = cv2.VideoCapture(video_path)
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    ok, frame = cap.read()  # not CAP_PROP sizes: those can ignore phone rotation
+    cap.release()
+    if not ok:
+        raise FileNotFoundError(f"Could not read video: {video_path}")
+    return fps, frame.shape[1] / frame.shape[0]
 
 
 def extract_pose_sequence(

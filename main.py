@@ -25,11 +25,9 @@ import json
 import sys
 from pathlib import Path
 
-import cv2
-
 from src.analysis import analyze
 from src.overlay import render_annotated_video
-from src.pose_extraction import extract_pose_sequence
+from src.pose_extraction import extract_pose_sequence, video_info
 
 
 def run(video_path: str, out_path: str, report_path: str, model_path: str, render: bool = True,
@@ -43,12 +41,10 @@ def run(video_path: str, out_path: str, report_path: str, model_path: str, rende
     detected_count = sum(1 for f in raw if f.detected)
     print(f"      {detected_count}/{len(raw)} frames had a detected pose")
 
-    cap = cv2.VideoCapture(video_path)
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    cap.release()
+    fps, aspect = video_info(video_path)
 
     print("[2/4] Finding the climber, scoring stability, detecting drops ...")
-    result = analyze(raw, fps, finish)
+    result = analyze(raw, fps, aspect, finish)
     s = result.summary
     print(f"      On the wall for {s['on_wall_s']}s, unstable for {s['unstable_s']}s "
           f"({s['unstable_pct_of_on_wall']}%), {len(result.events)} events")

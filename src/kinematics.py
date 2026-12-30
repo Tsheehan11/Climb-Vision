@@ -38,11 +38,12 @@ SCALE_BAND = (0.65, 1.4)    # vs. the clip's median body scale; rejects walking 
 # --- on-wall state ---------------------------------------------------------
 FLOOR_PERCENTILE = 97       # lowest-foot height the climber reaches = the mat
 MIN_FOOT_CLEARANCE = 0.4    # lowest foot this far above the mat (body-scales)
-MIN_COM_CLEARANCE = 2.2     # COM higher than it would be standing on the mat
+STAND_MIN_COM_HEIGHT = 1.4  # COM this far above the lowest foot = legs under the body
+STAND_MAX_LEAN = 0.5        # shoulders at most this far sideways of the hips when standing
 REENTRY_FOOT_CLEARANCE = 1.0  # after a drop, feet must clearly leave the mat again
 # standing on the mat, used to decide whether the mat is in the clip at all
 STAND_FOOT_BAND = 0.25      # both ankles level, and the lowest foot this close to the lowest point
-STAND_COM_RANGE = (1.4, 2.4)  # COM height above the lowest foot when standing
+STAND_MAX_COM_HEIGHT = 2.4  # COM higher than this above the feet is not a standing body
 STAND_MIN_S = 0.4
 MIN_STATE_RUN_S = 0.5
 MIN_WALL_RUN_S = 1.0        # shorter "on wall" blips are sit-start shuffles, not climbing
@@ -53,7 +54,8 @@ MAX_STATE_GAP_S = 0.3
 class Kinematics:
     fps: float
     n: int
-    com: np.ndarray          # (n, 2) normalized image coords, NaN where undetected
+    aspect: float            # frame width / height; x / aspect gives the image fraction back
+    com: np.ndarray          # (n, 2) in frame heights, NaN where undetected
     scale: np.ndarray        # (n,) smoothed body scale
     feet_x: np.ndarray       # (n, 2) min / max foot x
     lowest_foot_y: np.ndarray
@@ -117,8 +119,12 @@ def runs_of(mask: np.ndarray) -> list[tuple[int, int]]:
     return out
 
 
-def build_kinematics(raw: list[FrameData], smoothed: list[FrameData], fps: float) -> Kinematics:
+def build_kinematics(raw: list[FrameData], smoothed: list[FrameData], fps: float,
+                     aspect: float) -> Kinematics:
     """
+    Every position in the result is in frame heights: x is multiplied by
+    `aspect` (frame width / height) so sideways and vertical distances match.
+
     `raw` supplies visibility and detection (smoothing blurs both);
     `smoothed` supplies positions.
     """
@@ -135,7 +141,7 @@ def build_kinematics(raw: list[FrameData], smoothed: list[FrameData], fps: float
         lm = s.landmarks
         if not s.detected or any(k not in lm for k in TORSO + FEET + WRISTS):
             continue
-        pts = {k: np.array(lm[k][:2]) for k in lm}
+        pts = {k: np.array([lm[k][0] * aspect, lm[k][1]]) for k in lm}
         sh[i] = (pts["LEFT_SHOULDER"] + pts["RIGHT_SHOULDER"]) / 2
         hip[i] = (pts["LEFT_HIP"] + pts["RIGHT_HIP"]) / 2
         com[i] = 0.6 * hip[i] + 0.4 * sh[i]
@@ -148,8 +154,8 @@ def build_kinematics(raw: list[FrameData], smoothed: list[FrameData], fps: float
         torso_vis[i] = min(r.landmarks[k][3] for k in TORSO) if r.detected else 0.0
         foot_vis[i] = min(r.landmarks[k][3] for k in ANKLES) if r.detected else 0.0
         torso_x = [pts[k][0] for k in TORSO]
-        framed[i] = (min(torso_x) > FRAME_EDGE and max(torso_x) < 1 - FRAME_EDGE
-                     and 0 <= min(fx) and max(fx) <= 1 and lowest_foot[i] <= FOOT_MAX_Y
+        framed[i] = (min(torso_x) > FRAME_EDGE * aspect and max(torso_x) < (1 - FRAME_EDGE) * aspect
+                     and 0 <= min(fx) and max(fx) <= aspect and lowest_foot[i] <= FOOT_MAX_Y
                      and 0 < sh[i][1] < 1)
 
     scale = _rolling_nanmedian(scale, int(fps * 0.5))
@@ -168,7 +174,7 @@ def build_kinematics(raw: list[FrameData], smoothed: list[FrameData], fps: float
 
     floor_y = float(np.percentile(lowest_foot[present], FLOOR_PERCENTILE)) if present.any() else 1.0
 
-    return Kinematics(fps=fps, n=n, com=com, scale=scale, feet_x=feet_x,
+    return Kinematics(fps=fps, n=n, aspect=aspect, com=com, scale=scale, feet_x=feet_x,
                       lowest_foot_y=lowest_foot, ankles=ankles, wrists=wrists,
                       shoulder_mid=sh, hip_mid=hip, foot_visibility=foot_vis,
                       present=present, on_wall=np.zeros(n, dtype=bool), floor_y=floor_y)
@@ -186,13 +192,15 @@ def stands_on_mat(k: Kinematics) -> bool:
                     & (np.abs(k.ankles[:, 0, 1] - k.ankles[:, 1, 1]) / k.scale < STAND_FOOT_BAND)
                     & (np.abs(k.shoulder_mid[:, 0] - k.hip_mid[:, 0]) / k.scale < 0.35))
         com_height = (k.lowest_foot_y - k.com[:, 1]) / k.scale
-        standing &= (com_height > STAND_COM_RANGE[0]) & (com_height < STAND_COM_RANGE[1])
+        standing &= (com_height > STAND_MIN_COM_HEIGHT) & (com_height < STAND_MAX_COM_HEIGHT)
     return any(e - s + 1 >= STAND_MIN_S * k.fps for s, e in runs_of(standing))
 
 
 def label_on_wall(k: Kinematics, drops: list | None = None) -> None:
     """
-    Sets k.on_wall: present, feet off the mat, COM higher than standing height.
+    Sets k.on_wall: present, and not standing or walking on the mat (a foot at
+    mat height under an upright body). Low sit starts and stretched-out moves
+    near the mat count as climbing.
     `drops` (from falls.detect_drops) end an attempt: from release until the
     feet clearly leave the mat again, the climber is on the ground.
 
@@ -202,10 +210,13 @@ def label_on_wall(k: Kinematics, drops: list | None = None) -> None:
     k.mat_seen = bool(drops) or stands_on_mat(k)
     with np.errstate(invalid="ignore"):
         foot_clear = (k.floor_y - k.lowest_foot_y) / k.scale
-        com_clear = (k.floor_y - k.com[:, 1]) / k.scale
+        com_height = (k.lowest_foot_y - k.com[:, 1]) / k.scale
+        lean = np.abs(k.shoulder_mid[:, 0] - k.hip_mid[:, 0]) / k.scale
+        on_mat = ((foot_clear < MIN_FOOT_CLEARANCE) & (com_height > STAND_MIN_COM_HEIGHT)
+                  & (lean < STAND_MAX_LEAN))
         on = k.present.copy()
         if k.mat_seen:
-            on &= (foot_clear > MIN_FOOT_CLEARANCE) & (com_clear > MIN_COM_CLEARANCE)
+            on &= ~on_mat
 
     for d in drops or []:
         i = d.release_frame

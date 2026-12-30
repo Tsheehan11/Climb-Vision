@@ -36,7 +36,7 @@ def test_review_matches_report(tmp_path):
 
     review_clip(video, tmp_path / "out", "unused.task", 8, 4, 200)
 
-    expected = detect_com_over_base_violations(smooth_sequence(frames))
+    expected = detect_com_over_base_violations(smooth_sequence(frames), 320 / 240)
     with open(clip_dir / "flag_review" / "diagnostics.csv") as fh:
         reviewed = [(int(r["frame"]), float(r["severity"])) for r in csv.DictReader(fh)]
     assert len(expected) == 1

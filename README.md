@@ -20,8 +20,9 @@ For each clip it works out:
 |---|---|---|
 | v1: pose extraction, one heuristic, overlay, report | Done, tagged `v1` | `main` |
 | v1 tested on real footage | Done: 4 clips, all 50 flags reviewed | `analysis/flag_review.csv` |
-| v1.1: on-wall gating, instability, falls | Built, checked on the same 4 clips | branch `v1.1-stability-and-falls` |
-| v1.1 tested on new footage | Not started | — |
+| v1.1: on-wall gating, instability, falls | Built, checked on the same 4 clips | `main` |
+| Tracking and lean flags checked on new footage | First pass: 5 stock clips | `analysis/flag_review_pexels.csv` |
+| Instability and falls checked on new footage | Not started | — |
 
 **What testing v1 showed.** v1 had a single heuristic: flag any stretch
 where the centre of mass (COM) sits sideways of both feet. On four real
@@ -52,10 +53,31 @@ also could not tell a wobble from a fall.
 | route3 (fall) | fall at 39.8s | 25.0s | 57.5% | Unstable most of the climb, then a 10s hold, then off |
 | route4 (send) | dismount at 18.1s | 10.2s | 2.3% | Settled at the top, dropped straight down |
 
-**What is not proven yet.** Four clips built the rules and the same four
-checked them, so the numbers above are a best case. The fall-vs-dismount
-rules rest on three drops. Nothing has been checked for *missed* events:
-the review only judged flags that fired.
+**What five new clips showed (December 2026).** On five stock clips the lean
+rule had never seen, 12 of 16 flags were correct, 2 false and 2 uncertain,
+but it missed 10 stretches of leaning. The rule then changed:
+
+- One clearly visible foot is enough. The old rule skipped a frame if any
+  foot point was hidden, and in side-on footage the far foot often is.
+- Sideways and vertical distances now use the same units. Before, a sideways
+  lean counted 1.78x too much in portrait video and too little in landscape.
+- The on-wall check works on clips that start mid-climb.
+- Gaps under 0.3 s no longer split one lean into several flags.
+- The default pose model is `full` instead of `lite`.
+
+| | Labelled lean time flagged | Time flagged outside labelled leans | Flags |
+|---|---|---|---|
+| Before (lite model) | 40.2 of 81.1 s (50%) | 2.3 s | 15 |
+| After (full model) | 73.5 of 81.1 s (91%) | 3.0 s | 10 |
+
+Reproduce with `python scripts/compare_rules.py`; it runs on saved keypoints
+in `analysis/keypoints/`, no video needed.
+
+**What is not proven yet.** The new rule was chosen on the same five clips it
+is scored on, so 91% is a best case. The spans were labelled from still
+frames. The tables for the four 2026-09-15 clips predate these changes, and
+those clips are not available to re-run, so it is unknown whether any of the
+36 false flags would come back. The fall-vs-dismount rules rest on three drops.
 
 ## How it works
 
@@ -74,10 +96,10 @@ camera is.
    out walking up to the lens). The COM is estimated as 60% hips, 40%
    shoulders.
 
-3. **Decide whether you are on the wall** (`kinematics.py`). The lowest point
-   your feet reach in the clip is taken as the mat. You are "on the wall"
-   when your feet are clear of the mat and your COM is higher than it would
-   be standing. Everything after this step only looks at on-wall frames.
+3. **Decide whether you are on the wall** (`kinematics.py`). If you
+   stand on or drop to the lowest point your feet reach, that point is the
+   mat, and frames where you stand or walk on it are ignored. If neither
+   happens, the clip is taken to be all climbing. Everything after this step only looks at on-wall frames.
 
 4. **Find drops** (`falls.py`). A drop is the COM moving down fast (peaking
    above 4 body-lengths/s) for at least one body-length. Sitting down or
@@ -134,7 +156,7 @@ pip install -r requirements.txt
 
 # Download the pose model (not bundled with the pip package)
 curl -o pose_landmarker.task \
-  https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task
+  https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task
 ```
 
 ## Usage
@@ -221,7 +243,8 @@ climb-vision/
 │   └── overlay.py           # draws skeleton + status + banners onto the video
 ├── scripts/
 │   ├── review_flags.py      # contact sheets + diagnostics for each flag
-│   └── summarize_stability.py   # per-clip comparison table
+│   ├── summarize_stability.py   # per-clip comparison table
+│   └── compare_rules.py     # scores lean rules against reviewed clips
 ├── analysis/                # review logs and summaries from real footage
 └── requirements.txt
 ```
@@ -231,7 +254,7 @@ climb-vision/
 **v1** — static camera, rule-based COM-over-base flagging, skeleton
 overlay + JSON report.
 
-**v1.1 (this branch)** — on-wall gating, instability score and events,
+**v1.1 (this)** — on-wall gating, instability score and events,
 fall/dismount detection, instability-before-fall lead-up.
 
 **v1.x** — more heuristics:

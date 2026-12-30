@@ -32,29 +32,30 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.pose_extraction import extract_pose_sequence, smooth_sequence, FrameData  # noqa: E402
+from src.pose_extraction import extract_pose_sequence, smooth_sequence, video_info, FrameData  # noqa: E402
 from src.features import (  # noqa: E402
     estimate_center_of_mass, base_of_support_x_range, _body_scale, find_com_over_base_runs,
 )
 from src.overlay import SKELETON_EDGES  # noqa: E402
 from src.analysis import analyze  # noqa: E402
 
-MARGIN_RATIO = 0.15
+MARGIN_RATIO = 0.3   # same as find_com_over_base_runs, for drawing the band
+MIN_FOOT_VIS = 0.5
 FOOT_NAMES = ("LEFT_ANKLE", "RIGHT_ANKLE", "LEFT_FOOT_INDEX", "RIGHT_FOOT_INDEX")
 TORSO_NAMES = ("LEFT_SHOULDER", "RIGHT_SHOULDER", "LEFT_HIP", "RIGHT_HIP")
 
 
-def frame_metrics(f: FrameData):
+def frame_metrics(f: FrameData, aspect: float):
     """COM / base / scale for one frame, or None if they can't be computed.
     Used for drawing and diagnostics; the flags come from features.py."""
     if not f.detected:
         return None
     com = estimate_center_of_mass(f.landmarks)
-    base = base_of_support_x_range(f.landmarks)
-    scale = _body_scale(f.landmarks)
+    base = base_of_support_x_range(f.landmarks, MIN_FOOT_VIS)
+    scale = _body_scale(f.landmarks, aspect)
     if com is None or base is None or not scale:
         return None
-    margin = MARGIN_RATIO * scale
+    margin = MARGIN_RATIO * scale / aspect  # back to a fraction of the width, for drawing
     lo, hi = base[0] - margin, base[1] + margin
     return {"com": com, "base": base, "scale": scale, "lo": lo, "hi": hi}
 
@@ -122,14 +123,14 @@ def review_clip(video: Path, outdir: Path, model: str, context: int, step: int, 
     review_dir.mkdir(parents=True, exist_ok=True)
 
     cap = cv2.VideoCapture(str(video))
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    fps, aspect = video_info(str(video))
 
     raw = load_or_extract(video, clip_dir, model)
     frames = smooth_sequence(raw)
-    metrics = [frame_metrics(f) for f in frames]
+    metrics = [frame_metrics(f, aspect) for f in frames]
     # the same runs main.py reports, so the review covers exactly those flags
-    on_wall = None if include_off_wall else analyze(raw, fps).kin.on_wall
-    runs = find_com_over_base_runs(frames, frame_mask=on_wall)
+    on_wall = None if include_off_wall else analyze(raw, fps, aspect).kin.on_wall
+    runs = find_com_over_base_runs(frames, aspect, frame_mask=on_wall)
     n = len(frames)
 
     # decode every frame we need in one sequential pass (seeking is unreliable)
@@ -194,7 +195,7 @@ def review_clip(video: Path, outdir: Path, model: str, context: int, step: int, 
             "side": "left_of_base" if m["com"][0] < m["lo"] else "right_of_base",
             "com_x": round(m["com"][0], 3), "com_y": round(m["com"][1], 3),
             "base_lo_x": round(m["base"][0], 3), "base_hi_x": round(m["base"][1], 3),
-            "base_width_body": round((m["base"][1] - m["base"][0]) / m["scale"], 2),
+            "base_width_body": round((m["base"][1] - m["base"][0]) * aspect / m["scale"], 2),
             "body_scale": round(m["scale"], 3),
             "torso_upright": sh_y < hip_y,
             "lowest_foot_y": round(foot_y, 3),
