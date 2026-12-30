@@ -40,7 +40,8 @@ FLOOR_PERCENTILE = 97       # lowest-foot height the climber reaches = the mat
 MIN_FOOT_CLEARANCE = 0.4    # lowest foot this far above the mat (body-scales)
 STAND_MIN_COM_HEIGHT = 1.4  # COM this far above the lowest foot = legs under the body
 STAND_MAX_LEAN = 0.5        # shoulders at most this far sideways of the hips when standing
-REENTRY_FOOT_CLEARANCE = 1.0  # after a drop, feet must clearly leave the mat again
+REENTRY_FOOT_CLEARANCE = 1.0  # after a drop, feet must clearly leave the mat again...
+REENTRY_COM_CLEARANCE = 1.4   # ...and so must the body: legs in the air while lying down don't count
 # standing on the mat, used to decide whether the mat is in the clip at all
 STAND_FOOT_BAND = 0.25      # both ankles level, and the lowest foot this close to the lowest point
 STAND_MAX_COM_HEIGHT = 2.4  # COM higher than this above the feet is not a standing body
@@ -210,6 +211,7 @@ def label_on_wall(k: Kinematics, drops: list | None = None) -> None:
     k.mat_seen = bool(drops) or stands_on_mat(k)
     with np.errstate(invalid="ignore"):
         foot_clear = (k.floor_y - k.lowest_foot_y) / k.scale
+        com_clear = (k.floor_y - k.com[:, 1]) / k.scale
         com_height = (k.lowest_foot_y - k.com[:, 1]) / k.scale
         lean = np.abs(k.shoulder_mid[:, 0] - k.hip_mid[:, 0]) / k.scale
         on_mat = ((foot_clear < MIN_FOOT_CLEARANCE) & (com_height > STAND_MIN_COM_HEIGHT)
@@ -221,7 +223,8 @@ def label_on_wall(k: Kinematics, drops: list | None = None) -> None:
     for d in drops or []:
         i = d.release_frame
         while i < k.n and not (k.present[i] and i > d.landing_frame
-                               and foot_clear[i] > REENTRY_FOOT_CLEARANCE):
+                               and foot_clear[i] > REENTRY_FOOT_CLEARANCE
+                               and com_clear[i] > REENTRY_COM_CLEARANCE):
             on[i] = False
             i += 1
 
