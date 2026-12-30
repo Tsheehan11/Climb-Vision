@@ -34,18 +34,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.pose_extraction import extract_pose_sequence, smooth_sequence, FrameData  # noqa: E402
 from src.features import (  # noqa: E402
-    estimate_center_of_mass, base_of_support_x_range, _body_scale,
+    estimate_center_of_mass, base_of_support_x_range, _body_scale, find_com_over_base_runs,
 )
 from src.overlay import SKELETON_EDGES  # noqa: E402
 
 MARGIN_RATIO = 0.15
-MIN_DURATION = 3
 FOOT_NAMES = ("LEFT_ANKLE", "RIGHT_ANKLE", "LEFT_FOOT_INDEX", "RIGHT_FOOT_INDEX")
 TORSO_NAMES = ("LEFT_SHOULDER", "RIGHT_SHOULDER", "LEFT_HIP", "RIGHT_HIP")
 
 
 def frame_metrics(f: FrameData):
-    """COM / base / scale for one frame, or None if the heuristic skips it."""
+    """COM / base / scale for one frame, or None if they can't be computed.
+    Used for drawing and diagnostics; the flags come from features.py."""
     if not f.detected:
         return None
     com = estimate_center_of_mass(f.landmarks)
@@ -55,24 +55,7 @@ def frame_metrics(f: FrameData):
         return None
     margin = MARGIN_RATIO * scale
     lo, hi = base[0] - margin, base[1] + margin
-    return {"com": com, "base": base, "scale": scale, "lo": lo, "hi": hi,
-            "violation": com[0] < lo or com[0] > hi}
-
-
-def violation_runs(metrics):
-    """Same run logic as features.detect_com_over_base_violations, but keeps
-    the start/end of each run instead of only the peak frame."""
-    runs, cur = [], []
-    for i, m in enumerate(metrics):
-        if m and m["violation"]:
-            cur.append(i)
-        else:
-            if len(cur) >= MIN_DURATION:
-                runs.append((cur[0], cur[-1]))
-            cur = []
-    if len(cur) >= MIN_DURATION:
-        runs.append((cur[0], cur[-1]))
-    return runs
+    return {"com": com, "base": base, "scale": scale, "lo": lo, "hi": hi}
 
 
 def load_or_extract(video: Path, clip_dir: Path, model: str):
@@ -139,7 +122,8 @@ def review_clip(video: Path, outdir: Path, model: str, context: int, step: int, 
     raw = load_or_extract(video, clip_dir, model)
     frames = smooth_sequence(raw)
     metrics = [frame_metrics(f) for f in frames]
-    runs = violation_runs(metrics)
+    # the same runs main.py reports, so the review covers exactly those flags
+    runs = find_com_over_base_runs(frames)
 
     cap = cv2.VideoCapture(str(video))
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
@@ -147,12 +131,9 @@ def review_clip(video: Path, outdir: Path, model: str, context: int, step: int, 
 
     # decode every frame we need in one sequential pass (seeking is unreliable)
     peaks = []
-    for start, end in runs:
-        def overshoot(i):
-            m = metrics[i]
-            return min(abs(m["com"][0] - m["lo"]), abs(m["com"][0] - m["hi"])) / (m["scale"] + 1e-6)
-        peak = max(range(start, end + 1), key=overshoot)
-        peaks.append((start, end, peak, min(1.0, overshoot(peak))))
+    for run in runs:
+        worst, sev = max(run, key=lambda r: r[1])
+        peaks.append((run[0][0].frame_idx, run[-1][0].frame_idx, worst.frame_idx, sev))
 
     wanted = {}
     for k, (_, _, peak, _) in enumerate(peaks):
