@@ -17,9 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from main import _aspect_ratio  # noqa: E402
 from src.climb_type import UNKNOWN, classify_climb  # noqa: E402
-from src.pose_extraction import extract_pose_sequence, smooth_sequence  # noqa: E402
+from src.pose_extraction import extract_pose_sequence, smooth_sequence, video_info  # noqa: E402
 
 
 def main():
@@ -37,7 +36,7 @@ def main():
             print(f"skipped {label['clip']}: not in {args.clips}")
             continue
         frames = smooth_sequence(extract_pose_sequence(str(video), model_path=args.model))
-        result = classify_climb(frames, _aspect_ratio(str(video)))
+        result = classify_climb(frames, video_info(str(video))[1])
         rows.append({
             "clip": label["clip"], "view": label["view"],
             "wall_label": label["wall_angle"], "wall_result": result.wall_angle,
