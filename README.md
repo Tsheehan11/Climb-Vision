@@ -73,6 +73,11 @@ but it missed 10 stretches of leaning. The rule then changed:
 Reproduce with `python scripts/compare_rules.py`; it runs on saved keypoints
 in `analysis/keypoints/`, no video needed.
 
+These numbers are almost all side-on: only one of the five clips
+(`pexels_7591850`) is filmed from behind, with 2.3 s of the 81.1 s of leaning.
+From behind, which is the angle this tool is meant for, the new rule is
+untested in practice.
+
 **What is not proven yet.** The new rule was chosen on the same five clips it
 is scored on, so 91% is a best case. The spans were labelled from still
 frames. The tables for the four 2026-09-15 clips predate these changes, and
@@ -180,12 +185,14 @@ everyone and analyzes the person who climbs.
 Name clips `..._fall.mp4` / `..._send.mp4` and the summary also checks the
 detected outcome against the real one.
 
-**Filming tip:** static camera (tripod or clip mount), far enough back to
+**Filming tip:** film from behind, with the camera facing the climber's back.
+Use a static camera (tripod or clip mount), far enough back to
 keep your whole body in frame for the whole climb, including the top and
 the landing. Start and stop recording away from the lens if you can.
 Handheld support (motion compensation) is a planned v2.
 
-**Camera angle matters.** From behind, "weight off the feet" means your
+**Camera angle matters.** The tool is meant for clips filmed from behind.
+From behind, "weight off the feet" means your
 hips are sideways of your feet. From side-on, the same measurement means
 your hips are away from the wall. The numbers are comparable within one
 angle, not across them.
