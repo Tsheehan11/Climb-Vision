@@ -104,6 +104,7 @@ def find_com_over_base_runs(
     min_duration_frames: int = 3,
     min_duration_s: float = 0.5,
     min_foot_vis: float = 0.55,
+    frame_mask=None,
 ) -> list[list[tuple[FrameData, float]]]:
     """
     Finds stretches where the estimated COM x-position drifts outside the
@@ -127,11 +128,15 @@ def find_com_over_base_runs(
     and a 0.5 s minimum, none of those 36 survive and all 6 plausibly
     correct flags do. These were fitted on the same four clips, so check
     them on new footage before trusting them.
+
+    `frame_mask` (one bool per frame, e.g. Kinematics.on_wall) also restricts
+    the check to frames where a climber is actually on the wall.
     """
     min_frames = max(min_duration_frames, int(round(min_duration_s * _fps(frames))))
     runs, run = [], []
     for f in frames:
-        severity = _violation_severity(f, margin_ratio, min_foot_vis)
+        masked_out = frame_mask is not None and not frame_mask[f.frame_idx]
+        severity = None if masked_out else _violation_severity(f, margin_ratio, min_foot_vis)
         if severity is not None:
             run.append((f, severity))
             continue
