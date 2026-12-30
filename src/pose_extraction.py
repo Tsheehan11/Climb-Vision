@@ -60,6 +60,21 @@ class FrameData:
     detected: bool = True
 
 
+def video_info(video_path: str) -> tuple[float, float]:
+    """(fps, aspect), where aspect is width / height of the frames as decoded.
+
+    Landmark x is a fraction of the width and y of the height, so x has to be
+    multiplied by aspect before it is compared or combined with y.
+    """
+    cap = cv2.VideoCapture(video_path)
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    ok, frame = cap.read()  # not CAP_PROP sizes: those can ignore phone rotation
+    cap.release()
+    if not ok:
+        raise FileNotFoundError(f"Could not read video: {video_path}")
+    return fps, frame.shape[1] / frame.shape[0]
+
+
 def extract_pose_sequence(
     video_path: str,
     model_path: str = "pose_landmarker.task",

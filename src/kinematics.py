@@ -53,7 +53,8 @@ MAX_STATE_GAP_S = 0.3
 class Kinematics:
     fps: float
     n: int
-    com: np.ndarray          # (n, 2) normalized image coords, NaN where undetected
+    aspect: float            # frame width / height; x / aspect gives the image fraction back
+    com: np.ndarray          # (n, 2) in frame heights, NaN where undetected
     scale: np.ndarray        # (n,) smoothed body scale
     feet_x: np.ndarray       # (n, 2) min / max foot x
     lowest_foot_y: np.ndarray
@@ -117,8 +118,12 @@ def runs_of(mask: np.ndarray) -> list[tuple[int, int]]:
     return out
 
 
-def build_kinematics(raw: list[FrameData], smoothed: list[FrameData], fps: float) -> Kinematics:
+def build_kinematics(raw: list[FrameData], smoothed: list[FrameData], fps: float,
+                     aspect: float) -> Kinematics:
     """
+    Every position in the result is in frame heights: x is multiplied by
+    `aspect` (frame width / height) so sideways and vertical distances match.
+
     `raw` supplies visibility and detection (smoothing blurs both);
     `smoothed` supplies positions.
     """
@@ -135,7 +140,7 @@ def build_kinematics(raw: list[FrameData], smoothed: list[FrameData], fps: float
         lm = s.landmarks
         if not s.detected or any(k not in lm for k in TORSO + FEET + WRISTS):
             continue
-        pts = {k: np.array(lm[k][:2]) for k in lm}
+        pts = {k: np.array([lm[k][0] * aspect, lm[k][1]]) for k in lm}
         sh[i] = (pts["LEFT_SHOULDER"] + pts["RIGHT_SHOULDER"]) / 2
         hip[i] = (pts["LEFT_HIP"] + pts["RIGHT_HIP"]) / 2
         com[i] = 0.6 * hip[i] + 0.4 * sh[i]
@@ -148,8 +153,8 @@ def build_kinematics(raw: list[FrameData], smoothed: list[FrameData], fps: float
         torso_vis[i] = min(r.landmarks[k][3] for k in TORSO) if r.detected else 0.0
         foot_vis[i] = min(r.landmarks[k][3] for k in ANKLES) if r.detected else 0.0
         torso_x = [pts[k][0] for k in TORSO]
-        framed[i] = (min(torso_x) > FRAME_EDGE and max(torso_x) < 1 - FRAME_EDGE
-                     and 0 <= min(fx) and max(fx) <= 1 and lowest_foot[i] <= FOOT_MAX_Y
+        framed[i] = (min(torso_x) > FRAME_EDGE * aspect and max(torso_x) < (1 - FRAME_EDGE) * aspect
+                     and 0 <= min(fx) and max(fx) <= aspect and lowest_foot[i] <= FOOT_MAX_Y
                      and 0 < sh[i][1] < 1)
 
     scale = _rolling_nanmedian(scale, int(fps * 0.5))
@@ -168,7 +173,7 @@ def build_kinematics(raw: list[FrameData], smoothed: list[FrameData], fps: float
 
     floor_y = float(np.percentile(lowest_foot[present], FLOOR_PERCENTILE)) if present.any() else 1.0
 
-    return Kinematics(fps=fps, n=n, com=com, scale=scale, feet_x=feet_x,
+    return Kinematics(fps=fps, n=n, aspect=aspect, com=com, scale=scale, feet_x=feet_x,
                       lowest_foot_y=lowest_foot, ankles=ankles, wrists=wrists,
                       shoulder_mid=sh, hip_mid=hip, foot_visibility=foot_vis,
                       present=present, on_wall=np.zeros(n, dtype=bool), floor_y=floor_y)

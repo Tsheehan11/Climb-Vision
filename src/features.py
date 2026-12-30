@@ -29,9 +29,10 @@ def _midpoint(a, b):
     return ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
 
 
-def _body_scale(landmarks: dict) -> float | None:
-    """Shoulder-to-hip distance in normalized coords, used to scale all
-    other thresholds so they're consistent regardless of camera distance."""
+def _body_scale(landmarks: dict, aspect: float) -> float | None:
+    """Shoulder-to-hip distance as a fraction of frame height, used to scale
+    all other thresholds so they're consistent regardless of camera distance.
+    `aspect` is frame width / height (see pose_extraction.video_info)."""
     try:
         ls = landmarks["LEFT_SHOULDER"]
         rs = landmarks["RIGHT_SHOULDER"]
@@ -41,7 +42,7 @@ def _body_scale(landmarks: dict) -> float | None:
         return None
     shoulder_mid = _midpoint(ls, rs)
     hip_mid = _midpoint(lh, rh)
-    dx = shoulder_mid[0] - hip_mid[0]
+    dx = (shoulder_mid[0] - hip_mid[0]) * aspect
     dy = shoulder_mid[1] - hip_mid[1]
     return (dx ** 2 + dy ** 2) ** 0.5
 
@@ -100,6 +101,7 @@ def _fps(frames: list[FrameData]) -> float:
 
 def find_com_over_base_runs(
     frames: list[FrameData],
+    aspect: float,
     margin_ratio: float = 0.15,
     min_duration_frames: int = 3,
     min_duration_s: float = 0.5,
@@ -136,7 +138,7 @@ def find_com_over_base_runs(
     runs, run = [], []
     for f in frames:
         masked_out = frame_mask is not None and not frame_mask[f.frame_idx]
-        severity = None if masked_out else _violation_severity(f, margin_ratio, min_foot_vis)
+        severity = None if masked_out else _violation_severity(f, aspect, margin_ratio, min_foot_vis)
         if severity is not None:
             run.append((f, severity))
             continue
@@ -148,27 +150,30 @@ def find_com_over_base_runs(
     return runs
 
 
-def _violation_severity(f: FrameData, margin_ratio: float, min_foot_vis: float) -> float | None:
+def _violation_severity(f: FrameData, aspect: float, margin_ratio: float,
+                        min_foot_vis: float) -> float | None:
     """0-1 overshoot if this frame is a violation, None if it isn't or can't be judged."""
     if not f.detected:
         return None
     com = estimate_center_of_mass(f.landmarks)
     base = base_of_support_x_range(f.landmarks)
-    scale = _body_scale(f.landmarks)
+    scale = _body_scale(f.landmarks, aspect)
     if com is None or base is None or not scale or min_foot_visibility(f.landmarks) < min_foot_vis:
         return None
     margin = margin_ratio * scale
-    lo, hi = base[0] - margin, base[1] + margin
-    if lo <= com[0] <= hi:
+    lo, hi = base[0] * aspect - margin, base[1] * aspect + margin
+    com_x = com[0] * aspect
+    if lo <= com_x <= hi:
         return None
-    return min(1.0, min(abs(com[0] - lo), abs(com[0] - hi)) / (scale + 1e-6))
+    return min(1.0, min(abs(com_x - lo), abs(com_x - hi)) / (scale + 1e-6))
 
 
-def detect_com_over_base_violations(frames: list[FrameData], **thresholds) -> list[TechniqueFlag]:
+def detect_com_over_base_violations(frames: list[FrameData], aspect: float,
+                                    **thresholds) -> list[TechniqueFlag]:
     """One flag per run from `find_com_over_base_runs` (same keyword
     thresholds), reported at the run's peak-severity frame."""
     flags = []
-    for run in find_com_over_base_runs(frames, **thresholds):
+    for run in find_com_over_base_runs(frames, aspect, **thresholds):
         f, severity = max(run, key=lambda r: r[1])
         flags.append(TechniqueFlag(
             frame_idx=f.frame_idx,

@@ -40,9 +40,10 @@ class Analysis:
         }
 
 
-def analyze(raw: list[FrameData], fps: float) -> Analysis:
+def analyze(raw: list[FrameData], fps: float, aspect: float) -> Analysis:
+    """`fps` and `aspect` come from pose_extraction.video_info."""
     frames = smooth_sequence(raw)
-    kin = build_kinematics(raw, frames, fps)
+    kin = build_kinematics(raw, frames, fps, aspect)
     drops = detect_drops(kin)
     label_on_wall(kin, drops)
 
@@ -52,7 +53,7 @@ def analyze(raw: list[FrameData], fps: float) -> Analysis:
         describe_lead_up(d, kin, stability, events)
         classify_drop(d)
 
-    flags = detect_com_over_base_violations(frames, frame_mask=kin.on_wall)
+    flags = detect_com_over_base_violations(frames, aspect, frame_mask=kin.on_wall)
     return Analysis(frames, kin, stability, events, drops, flags,
                     _summarize(kin, stability, events, drops))
 
