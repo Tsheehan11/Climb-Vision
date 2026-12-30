@@ -31,6 +31,44 @@ Outputs `annotated_output.mp4` (skeleton overlay + on-screen flags) and
 far enough back to catch your full body through the moves. v1 assumes a
 static camera — handheld support (motion compensation) is a planned v2.
 
+## Climb type (experimental)
+
+Each report also has a `climb_type` with two separate labels:
+
+- **Wall angle**: slab, vertical or overhang, from the line between a planted
+  foot and the higher hand, and which side of it the body hangs on. It needs
+  side-on footage with a level camera. Filmed from behind, the answer is
+  `unknown`.
+- **Movement**: dynamic if the centre of mass bursts upwards faster than 2.5
+  body-lengths per second, otherwise static. For slow-motion clips, pass
+  `--playback-speed` (0.5 for half speed), or real leaps will look slow.
+
+Checked on 24 stock clips, labelled by eye before the rules were written
+(`analysis/climb_type_labels.csv`, `analysis/climb_type_results.csv`):
+
+| Label | Clips | Right | Wrong | No answer |
+|---|---|---|---|---|
+| Overhang | 10 | 7 | 0 | 3 |
+| Vertical | 5 | 0 | 0 | 5 |
+| Slab | 0 | - | - | - |
+| Dynamic | 3 | 0 | 3 | 0 |
+| Static | 20 | 19 | 1 | 0 |
+
+What this does and does not show:
+
+- Overhangs are recognised when filmed side-on. The rules were revised after
+  seeing errors on these same clips, so expect worse on new footage.
+- Slab and vertical have only passed synthetic tests. Of the five vertical
+  clips, three are filmed from behind, one is cut off at the feet, and in one
+  the pose model tracked a bystander.
+- **The movement label is not proven.** Always answering "static" would score
+  slightly better. The three "dynamic" clips were labelled for feet cutting
+  loose, not for leaps, and at least one other clip is slow motion.
+
+These are hand-written rules, not a trained model: there are no slab clips and
+only three dynamic ones to learn from. To repeat the check:
+`python scripts/evaluate_climb_type.py path/to/clips/`
+
 ## Project structure
 
 ```
@@ -39,6 +77,7 @@ climb-vision/
 ├── src/
 │   ├── pose_extraction.py   # MediaPipe wrapper: video -> per-frame keypoints
 │   ├── features.py          # keypoints -> climbing-specific technique metrics
+│   ├── climb_type.py        # keypoints -> wall angle and static/dynamic (experimental)
 │   └── overlay.py           # draws skeleton + flags back onto the video
 └── requirements.txt
 ```
