@@ -10,15 +10,21 @@ from src.features import detect_com_over_base_violations  # noqa: E402
 FPS = 30.0
 
 
-def pose(com_shift=0.0, foot_vis=0.9):
-    """Upright climber; feet at x 0.45-0.55, torso shifted by com_shift."""
+def pose(com_shift=0.0, foot_vis=0.9, high_foot=0.0, up=0.0):
+    """Upright climber; feet at x 0.45-0.55, torso shifted by com_shift.
+    high_foot raises the left foot (as on a hold), up raises the whole body."""
     t = 0.5 + com_shift
-    return {
+    lm = {
         "LEFT_SHOULDER": (t - 0.05, 0.30, 0, 0.9), "RIGHT_SHOULDER": (t + 0.05, 0.30, 0, 0.9),
         "LEFT_HIP": (t - 0.04, 0.50, 0, 0.9), "RIGHT_HIP": (t + 0.04, 0.50, 0, 0.9),
-        "LEFT_ANKLE": (0.45, 0.80, 0, foot_vis), "RIGHT_ANKLE": (0.55, 0.80, 0, foot_vis),
-        "LEFT_FOOT_INDEX": (0.44, 0.82, 0, foot_vis), "RIGHT_FOOT_INDEX": (0.56, 0.82, 0, foot_vis),
+        "LEFT_ELBOW": (t - 0.08, 0.25, 0, 0.9), "RIGHT_ELBOW": (t + 0.08, 0.25, 0, 0.9),
+        "LEFT_WRIST": (t - 0.08, 0.15, 0, 0.9), "RIGHT_WRIST": (t + 0.08, 0.15, 0, 0.9),
+        "LEFT_KNEE": (0.46, 0.65, 0, 0.9), "RIGHT_KNEE": (0.54, 0.65, 0, 0.9),
+        "LEFT_ANKLE": (0.45, 0.80 - high_foot, 0, foot_vis), "RIGHT_ANKLE": (0.55, 0.80, 0, foot_vis),
+        "LEFT_FOOT_INDEX": (0.44, 0.82 - high_foot, 0, foot_vis),
+        "RIGHT_FOOT_INDEX": (0.56, 0.82, 0, foot_vis),
     }
+    return {n: (x, y - up, z, v) for n, (x, y, z, v) in lm.items()}
 
 
 def clip(segments):
