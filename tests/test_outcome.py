@@ -122,3 +122,13 @@ def test_tracker_jumping_to_someone_on_the_ground_is_not_a_drop():
     o = outcome(STAND, CLIMB, HOLD_APART, jump, LAND)
     assert o.result != "fall"
     assert any("tracking jump" in r for r in o.reasons)
+
+
+def test_any_drop_short_of_the_marked_finish_is_a_failed_attempt():
+    # from behind, a straight-down fall can't be told from a jump-off; success must not depend on it
+    for way_down, land in ((JUMP, LAND), (THROWN, LAND_ASIDE)):
+        assert outcome(STAND, CLIMB, HOLD_APART, way_down, land, finish=FINISH).success is False
+
+
+def test_success_is_none_when_the_ending_is_not_shown():
+    assert outcome(STAND, CLIMB, MATCH).success is None

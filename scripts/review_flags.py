@@ -60,13 +60,13 @@ def frame_metrics(f: FrameData, aspect: float):
     return {"com": com, "base": base, "scale": scale, "lo": lo, "hi": hi}
 
 
-def load_or_extract(video: Path, clip_dir: Path, model: str):
-    cache = clip_dir / "keypoints.json"
+def load_or_extract(video: Path, clip_dir: Path, model: str, people: int = 1):
+    cache = clip_dir / f"keypoints_{Path(model).stem}_{people}.json"
     if cache.exists():
         raw = json.loads(cache.read_text())
         return [FrameData(r["i"], r["t"], {k: tuple(v) for k, v in r["lm"].items()}, r["d"])
                 for r in raw]
-    frames = extract_pose_sequence(str(video), model_path=model)
+    frames = extract_pose_sequence(str(video), model_path=model, max_people=people)
     cache.write_text(json.dumps(
         [{"i": f.frame_idx, "t": f.timestamp_s, "lm": f.landmarks, "d": f.detected}
          for f in frames]))
@@ -117,7 +117,7 @@ def crop_box(fs, w, h, pad=0.12, min_frac=0.45):
 
 
 def review_clip(video: Path, outdir: Path, model: str, context: int, step: int, tile_h: int,
-                include_off_wall: bool = False):
+                include_off_wall: bool = False, people: int = 1):
     clip_dir = outdir / video.stem
     review_dir = clip_dir / "flag_review"
     review_dir.mkdir(parents=True, exist_ok=True)
@@ -125,7 +125,7 @@ def review_clip(video: Path, outdir: Path, model: str, context: int, step: int, 
     cap = cv2.VideoCapture(str(video))
     fps, aspect = video_info(str(video))
 
-    raw = load_or_extract(video, clip_dir, model)
+    raw = load_or_extract(video, clip_dir, model, people)
     frames = smooth_sequence(raw)
     metrics = [frame_metrics(f, aspect) for f in frames]
     # the same runs main.py reports, so the review covers exactly those flags
@@ -226,9 +226,10 @@ if __name__ == "__main__":
     ap.add_argument("--tile-height", type=int, default=640)
     ap.add_argument("--include-off-wall", action="store_true",
                     help="review every raw flag, as v1 did, instead of on-wall frames only")
+    ap.add_argument("--people", type=int, default=1, help="same as main.py --people")
     args = ap.parse_args()
 
     paths = [Path(p) for v in args.videos for p in (glob.glob(v) or [v])]
     for p in paths:
         review_clip(p, Path(args.outdir), args.model, args.context, args.step, args.tile_height,
-                    args.include_off_wall)
+                    args.include_off_wall, args.people)

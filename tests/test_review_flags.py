@@ -31,7 +31,7 @@ def test_review_matches_report(tmp_path):
     clip_dir = tmp_path / "out" / "synthetic"
     clip_dir.mkdir(parents=True)
     # cached keypoints, so no pose model is needed
-    (clip_dir / "keypoints.json").write_text(json.dumps(
+    (clip_dir / "keypoints_unused_1.json").write_text(json.dumps(
         [{"i": f.frame_idx, "t": f.timestamp_s, "lm": f.landmarks, "d": f.detected} for f in frames]))
 
     review_clip(video, tmp_path / "out", "unused.task", 8, 4, 200)

@@ -174,6 +174,9 @@ python scripts/summarize_stability.py    # one row per clip -> analysis/stabilit
 python scripts/review_flags.py "videos/*.mp4"   # contact sheets for each COM-over-base flag
 ```
 
+If a spotter or other climbers are in the shot, add `--people 3`: it tracks
+everyone and analyzes the person who climbs.
+
 Name clips `..._fall.mp4` / `..._send.mp4` and the summary also checks the
 detected outcome against the real one.
 
@@ -194,14 +197,14 @@ These rules were set on four clips, so treat the label as a first guess.
 
 ## Send, fall or gave up?
 
-`report.json` has an `outcome` with a result, a confidence and the reasons
-(`src/outcome.py`):
+`report.json` has an `outcome` with a result, `success` (true, false, or null
+when it can't tell), a confidence and the reasons (`src/outcome.py`):
 
 | Result | When |
 |---|---|
 | `send` | Both hands on the marked finish hold for 1 s (high confidence). If no finish is marked, both hands together at the highest point reached, then coming down (low confidence) |
 | `fall` | A drop that looks uncontrolled (see the drop rules above), without a send first |
-| `gave_up` | Came down in control without both hands on the marked finish |
+| `gave_up` | Came down without both hands on the marked finish, and without a visible loss of control |
 | `unknown` | The clip doesn't show the ending, or the finish isn't marked and nothing suggests a send |
 
 Mark the finish hold with its position as fractions of the frame, from the top
@@ -210,6 +213,12 @@ left. This needs a static camera:
 ```bash
 python main.py path/to/climb.mp4 --finish 0.42,0.10
 ```
+
+Film from behind the climber, with a still camera and the finish hold and mat in
+frame. From behind, a fall straight down or backwards towards the camera can look
+like a controlled drop, so `fall` and `gave_up` can be mixed up. With the finish
+marked, both still give `success: false`, so success or failure is the more
+dependable answer.
 
 A drop faster than gravity allows is ignored, because it means the tracker
 jumped to another person or onto a hold.
@@ -227,6 +236,47 @@ label the other two with confidence. So send and fall accuracy on real video has
 a bystander instead of the climber, a low jump-off can be too slow to count as a
 drop, and a panning camera makes heights unreliable.
 
+## Climb type (experimental)
+
+Each report also has a `climb_type` with two separate labels:
+
+- **Wall angle**: slab, vertical or overhang, from the line between a planted
+  foot and the higher hand, and which side of it the body hangs on. It needs
+  side-on footage with a level camera. Filmed from behind, the answer is
+  `unknown`.
+- **Movement**: dynamic if the centre of mass bursts upwards faster than 2.5
+  body-lengths per second, otherwise static. For slow-motion clips, pass
+  `--playback-speed` (0.5 for half speed), or real leaps will look slow.
+
+Checked on 24 stock clips, labelled by eye before the rules were written
+(`analysis/climb_type_labels.csv`, `analysis/climb_type_results.csv`):
+
+| Label | Clips | Right | Wrong | No answer |
+|---|---|---|---|---|
+| Overhang | 10 | 7 | 0 | 3 |
+| Vertical | 5 | 0 | 0 | 5 |
+| Slab | 0 | - | - | - |
+| Dynamic | 3 | 0 | 3 | 0 |
+| Static | 20 | 19 | 1 | 0 |
+
+What this does and does not show:
+
+- Overhangs are recognised when filmed side-on. The rules were revised after
+  seeing errors on these same clips, so expect worse on new footage.
+- Slab and vertical have only passed synthetic tests. Of the five vertical
+  clips, three are filmed from behind, one is cut off at the feet, and in one
+  the pose model tracked a bystander.
+- **The movement label is not proven.** Always answering "static" would score
+  slightly better. The three "dynamic" clips were labelled for feet cutting
+  loose, not for leaps, and at least one other clip is slow motion.
+
+The table was measured with the `lite` pose model, before `full` became the
+recommended one.
+
+These are hand-written rules, not a trained model: there are no slab clips and
+only three dynamic ones to learn from. To repeat the check:
+`python scripts/evaluate_climb_type.py path/to/clips/`
+
 ## Project structure
 
 ```
@@ -234,17 +284,20 @@ climb-vision/
 ├── main.py                  # CLI entry point
 ├── src/
 │   ├── pose_extraction.py   # MediaPipe wrapper: video -> per-frame keypoints
+│   ├── people.py            # picks the climber when others are in the shot
 │   ├── kinematics.py        # keypoints -> COM/limb tracks; is a climber on the wall?
 │   ├── stability.py         # per-frame instability score + events
 │   ├── falls.py             # drops, fall vs. dismount, lead-up to each drop
 │   ├── outcome.py           # send / fall / gave_up / unknown
 │   ├── features.py          # v1 COM-over-base heuristic
+│   ├── climb_type.py        # wall angle and static/dynamic (experimental)
 │   ├── analysis.py          # runs the above in order, builds the report
 │   └── overlay.py           # draws skeleton + status + banners onto the video
 ├── scripts/
 │   ├── review_flags.py      # contact sheets + diagnostics for each flag
 │   ├── summarize_stability.py   # per-clip comparison table
-│   └── compare_rules.py     # scores lean rules against reviewed clips
+│   ├── compare_rules.py     # scores lean rules against reviewed clips
+│   └── evaluate_climb_type.py   # climb type vs. hand labels
 ├── analysis/                # review logs and summaries from real footage
 └── requirements.txt
 ```

@@ -19,6 +19,11 @@ Two ways of finding the finish:
                finish from any other hold matched at the high point of a failed
                attempt, so it never reports more than low confidence.
 
+Fall and gave_up can be mixed up. The usual camera is behind the climber, where a
+fall straight down or back towards the camera has no sideways motion to give it
+away. `success` doesn't depend on that call: with the finish marked, both are a
+failed attempt.
+
 `unknown` is a real answer. Most clips stop before the climb does, and calling
 those sends because no fall was seen would inflate every success rate built on
 top of this.
@@ -60,8 +65,13 @@ class Outcome:
     at_s: float | None = None        # when it was decided: finish held, or release
     reasons: list[str] = field(default_factory=list)
 
+    @property
+    def success(self) -> bool | None:
+        """Did they do the climb? None when the clip can't answer that."""
+        return None if self.result == UNKNOWN else self.result == SEND
+
     def to_report(self) -> dict:
-        return asdict(self)
+        return {"success": self.success, **asdict(self)}
 
 
 def is_physical(d: Drop) -> bool:
@@ -150,7 +160,7 @@ def judge_outcome(k: Kinematics, drops: list[Drop], raw: list[FrameData],
     came_down = drop.release_s if drop else _climbed_down_s(k, end)
     if came_down is None:
         return out(UNKNOWN, "none", None, "the clip doesn't show how the climb ended")
-    how = "jumped off in control" if drop else "climbed down"
+    how = "dropped with no visible loss of control" if drop else "climbed down"
 
     if finish is not None:
         return out(GAVE_UP, "medium", came_down, f"{how} without both hands on the marked finish")
