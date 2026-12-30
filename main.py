@@ -25,12 +25,13 @@ import sys
 from pathlib import Path
 
 from src.analysis import analyze
+from src.climb_type import classify_climb
 from src.overlay import render_annotated_video
 from src.pose_extraction import extract_pose_sequence, video_info
 
 
 def run(video_path: str, out_path: str, report_path: str, model_path: str, render: bool = True,
-        people: int = 1):
+        people: int = 1, playback_speed: float = 1.0):
     # Make sure the output folder exists (out_path and report_path share
     # a parent dir by default — see argument setup below)
     Path(report_path).parent.mkdir(parents=True, exist_ok=True)
@@ -47,6 +48,8 @@ def run(video_path: str, out_path: str, report_path: str, model_path: str, rende
     s = result.summary
     print(f"      On the wall for {s['on_wall_s']}s, unstable for {s['unstable_s']}s "
           f"({s['unstable_pct_of_on_wall']}%), {len(result.events)} events")
+    climb = classify_climb(result.frames, aspect, playback_speed)
+    print(f"      Climb type (experimental): wall {climb.wall_angle}, movement {climb.movement}")
 
     print("[3/4] Outcome ...")
     if not result.drops:
@@ -64,6 +67,7 @@ def run(video_path: str, out_path: str, report_path: str, model_path: str, rende
         "video": video_path,
         "total_frames": len(raw),
         "frames_with_detection": detected_count,
+        "climb_type": climb.to_dict(),
         **result.to_report(),
     }
     with open(report_path, "w") as f:
@@ -91,7 +95,12 @@ if __name__ == "__main__":
     parser.add_argument("--people", type=int, default=1,
                          help="Most people visible at once. Above 1, tracks everyone and "
                               "analyzes the one who climbs (default: 1)")
+    parser.add_argument("--playback-speed", type=float, default=1.0,
+                         help="How fast the clip plays against real life, e.g. 0.5 for "
+                              "footage slowed to half speed (default: 1.0)")
     args = parser.parse_args()
+    if args.playback_speed <= 0:
+        parser.error("--playback-speed must be above 0")
 
     if args.out and args.report:
         out_path, report_path = args.out, args.report
@@ -103,7 +112,8 @@ if __name__ == "__main__":
         report_path = str(clip_dir / "report.json")
 
     try:
-        run(args.video, out_path, report_path, args.model, render=not args.no_video, people=args.people)
+        run(args.video, out_path, report_path, args.model, render=not args.no_video,
+            people=args.people, playback_speed=args.playback_speed)
     except FileNotFoundError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)

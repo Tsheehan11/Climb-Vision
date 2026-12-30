@@ -195,6 +195,47 @@ you were unstable just before letting go, were moving sideways at release,
 tumbled, or were thrown sideways in the air; otherwise it is a dismount.
 These rules were set on four clips, so treat the label as a first guess.
 
+## Climb type (experimental)
+
+Each report also has a `climb_type` with two separate labels:
+
+- **Wall angle**: slab, vertical or overhang, from the line between a planted
+  foot and the higher hand, and which side of it the body hangs on. It needs
+  side-on footage with a level camera. Filmed from behind, the answer is
+  `unknown`.
+- **Movement**: dynamic if the centre of mass bursts upwards faster than 2.5
+  body-lengths per second, otherwise static. For slow-motion clips, pass
+  `--playback-speed` (0.5 for half speed), or real leaps will look slow.
+
+Checked on 24 stock clips, labelled by eye before the rules were written
+(`analysis/climb_type_labels.csv`, `analysis/climb_type_results.csv`):
+
+| Label | Clips | Right | Wrong | No answer |
+|---|---|---|---|---|
+| Overhang | 10 | 7 | 0 | 3 |
+| Vertical | 5 | 0 | 0 | 5 |
+| Slab | 0 | - | - | - |
+| Dynamic | 3 | 0 | 3 | 0 |
+| Static | 20 | 19 | 1 | 0 |
+
+What this does and does not show:
+
+- Overhangs are recognised when filmed side-on. The rules were revised after
+  seeing errors on these same clips, so expect worse on new footage.
+- Slab and vertical have only passed synthetic tests. Of the five vertical
+  clips, three are filmed from behind, one is cut off at the feet, and in one
+  the pose model tracked a bystander.
+- **The movement label is not proven.** Always answering "static" would score
+  slightly better. The three "dynamic" clips were labelled for feet cutting
+  loose, not for leaps, and at least one other clip is slow motion.
+
+The table was measured with the `lite` pose model, before `full` became the
+recommended one.
+
+These are hand-written rules, not a trained model: there are no slab clips and
+only three dynamic ones to learn from. To repeat the check:
+`python scripts/evaluate_climb_type.py path/to/clips/`
+
 ## Project structure
 
 ```
@@ -207,12 +248,14 @@ climb-vision/
 │   ├── stability.py         # per-frame instability score + events
 │   ├── falls.py             # drops, fall vs. dismount, lead-up to each drop
 │   ├── features.py          # v1 COM-over-base heuristic
+│   ├── climb_type.py        # wall angle and static/dynamic (experimental)
 │   ├── analysis.py          # runs the above in order, builds the report
 │   └── overlay.py           # draws skeleton + status + banners onto the video
 ├── scripts/
 │   ├── review_flags.py      # contact sheets + diagnostics for each flag
 │   ├── summarize_stability.py   # per-clip comparison table
-│   └── compare_rules.py     # scores lean rules against reviewed clips
+│   ├── compare_rules.py     # scores lean rules against reviewed clips
+│   └── evaluate_climb_type.py   # climb type vs. hand labels
 ├── analysis/                # review logs and summaries from real footage
 └── requirements.txt
 ```
