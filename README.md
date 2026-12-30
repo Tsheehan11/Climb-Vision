@@ -27,46 +27,52 @@ python main.py path/to/climb.mp4
 Outputs `annotated_output.mp4` (skeleton overlay + on-screen flags) and
 `technique_report.json` (structured flag list with timestamps).
 
-**Filming tip:** static camera (tripod or clip mount), side-on, hip-height,
-far enough back to catch your full body through the moves. v1 assumes a
+**Filming tip:** static camera (tripod or clip mount) behind you, facing the
+wall, far enough back to catch your full body through the moves. v1 assumes a
 static camera — handheld support (motion compensation) is a planned v2.
 
 ## Climb type (experimental)
 
 Each report also has a `climb_type` with two separate labels:
 
-- **Wall angle**: slab, vertical or overhang, from the line between a planted
-  foot and the higher hand, and which side of it the body hangs on. It needs
-  side-on footage with a level camera. Filmed from behind, the answer is
-  `unknown`.
-- **Movement**: dynamic if the centre of mass bursts upwards faster than 2.5
-  body-lengths per second, otherwise static. For slow-motion clips, pass
-  `--playback-speed` (0.5 for half speed), or real leaps will look slow.
+- **Movement**: dynamic if the centre of mass bursts up or sideways faster
+  than 2.5 body-lengths per second while a hand is up on the wall, otherwise
+  static. For slow-motion clips, pass `--playback-speed` (0.5 for half speed),
+  or real leaps will look slow.
+- **Wall angle**: slab, vertical or overhang. With the camera behind the
+  climber this can't be seen, so enter it: `--wall slab`. If you leave it out,
+  the label is `unknown` unless the clip happens to be side-on, where it is
+  worked out from the line between a planted foot and the higher hand.
 
-Checked on 24 stock clips, labelled by eye before the rules were written
-(`analysis/climb_type_labels.csv`, `analysis/climb_type_results.csv`):
+```bash
+python main.py path/to/climb.mp4 --wall overhang
+```
+
+Checked on 24 stock clips from mixed camera angles, labelled by eye before the
+rules were written (`analysis/climb_type_labels.csv`,
+`analysis/climb_type_results.csv`):
 
 | Label | Clips | Right | Wrong | No answer |
 |---|---|---|---|---|
-| Overhang | 10 | 7 | 0 | 3 |
-| Vertical | 5 | 0 | 0 | 5 |
-| Slab | 0 | - | - | - |
+| Static, filmed from behind | 7 | 5 | 0 | 2 |
+| Static, other angles | 13 | 11 | 1 | 1 |
 | Dynamic | 3 | 0 | 3 | 0 |
-| Static | 20 | 19 | 1 | 0 |
+| Overhang, not entered by hand | 10 | 7 | 0 | 3 |
+| Vertical, not entered by hand | 5 | 0 | 0 | 5 |
 
 What this does and does not show:
 
-- Overhangs are recognised when filmed side-on. The rules were revised after
-  seeing errors on these same clips, so expect worse on new footage.
-- Slab and vertical have only passed synthetic tests. Of the five vertical
-  clips, three are filmed from behind, one is cut off at the feet, and in one
-  the pose model tracked a bystander.
-- **The movement label is not proven.** Always answering "static" would score
-  slightly better. The three "dynamic" clips were labelled for feet cutting
-  loose, not for leaps, and at least one other clip is slow motion.
+- **Spotting dynamic moves is not proven.** No clip shows a real leap: the
+  three "dynamic" ones were labelled for feet cutting loose. Leaps have only
+  passed synthetic tests. The clips do show that ordinary climbing filmed from
+  behind is not mistaken for a leap.
+- Wall angle from behind was tried using the pose model's depth estimate and
+  dropped: it put a vertical wall at 45 degrees and an overhanging one at 32.
+- The rules were revised after seeing errors on these same clips, so expect
+  worse on new footage.
 
 These are hand-written rules, not a trained model: there are no slab clips and
-only three dynamic ones to learn from. To repeat the check:
+no real leaps to learn from. To repeat the check:
 `python scripts/evaluate_climb_type.py path/to/clips/`
 
 ## Project structure

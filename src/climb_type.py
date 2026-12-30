@@ -6,10 +6,12 @@ First, rule-based guess at what type of climb a clip shows. Two separate labels:
 - wall angle: slab, vertical or overhang
 - movement:   static or dynamic
 
-Either label can be "unknown". That is deliberate: a clip filmed from behind
-does not show how steep the wall is, so the honest answer is no answer.
+The usual camera is behind the climber. From there a clip does not show how
+steep the wall is, so enter it (`--wall` in main.py) or the label is "unknown".
+The pose model's depth estimate does not help: on stock clips filmed from
+behind it put a vertical wall at 45 degrees and an overhanging one at 32.
 
-How the wall angle works (side-on footage only). Hands and feet are on the
+How the wall angle is worked out if the clip happens to be side-on. Hands and feet are on the
 wall, so the line from the feet to the hands runs roughly along it. The body
 hangs on the open side of that line. If the line tips towards the body as it
 goes up, the wall is overhanging; if it tips away, it is a slab.
@@ -17,7 +19,8 @@ goes up, the wall is overhanging; if it tips away, it is a slab.
 How movement works. Speeds are in body-lengths (shoulder to hip, very roughly
 0.5 m) per second. Controlled climbing moves the centre of mass (COM) at about
 1 body-length/s or less. Leaving the wall upwards by even 15 cm takes about
-1.7 m/s, or 3.4 body-lengths/s, so a clear upward burst is a dynamic move.
+1.7 m/s, or 3.4 body-lengths/s, so a clear burst up or sideways with a hand up on the wall is a dynamic move.
+Downward bursts are falls or drops and do not count.
 Slow-motion footage breaks this unless its `playback_speed` is given.
 
 The thresholds come from that reasoning, not from fitting to clips. See
@@ -32,6 +35,7 @@ from src.features import _body_scale, _fps, _midpoint, estimate_center_of_mass
 from src.pose_extraction import FrameData
 
 UNKNOWN = "unknown"
+WALL_ANGLES = ("slab", "vertical", "overhang")
 
 # Wall angle, in degrees from vertical (positive = overhanging)
 OVERHANG_MIN_DEG = 10.0
@@ -45,7 +49,8 @@ FOOT_STILL_SPEED = 0.5        # body-lengths/s; faster means the foot is not on 
 MIN_WALL_SECONDS = 1.0
 
 # Movement
-DYNAMIC_SPEED = 2.5           # upward COM speed, body-lengths/s
+DYNAMIC_SPEED = 2.5           # COM speed up and/or sideways, body-lengths/s
+MAX_SINKING_SPEED = 1.0       # moving down faster than this is a drop, not a move
 MIN_BURST_S = 0.12
 SPEED_WINDOW_S = 0.2
 MAX_SCALE_CHANGE = 0.25       # bigger jumps in body size are tracking errors
@@ -58,7 +63,7 @@ class ClimbType:
     wall_angle_deg: float | None
     wall_angle_reason: str
     movement: str
-    peak_upward_speed: float | None
+    peak_move_speed: float | None
     dynamic_moves_s: list
     movement_reason: str
 
@@ -109,9 +114,9 @@ def _frame_lean(before: FrameData, now: FrameData, after: FrameData, aspect: flo
         return None
     # The higher hand is the one holding on; the other may be hanging or resting.
     # Someone standing on the mat has both hands below their shoulders.
-    hand = min(hands, key=lambda p: p[1])
-    if hand[1] > _midpoint(square["LEFT_SHOULDER"], square["RIGHT_SHOULDER"])[1]:
+    if not _hand_up(now.landmarks):
         return None
+    hand = min(hands, key=lambda p: p[1])
     hand = (hand[0] * aspect, hand[1])
     foot = _midpoint(feet[0], feet[-1])
     dx, up = hand[0] - foot[0], foot[1] - hand[1]
@@ -120,6 +125,14 @@ def _frame_lean(before: FrameData, now: FrameData, after: FrameData, aspect: flo
     line_x = foot[0] + dx * (foot[1] - com[1]) / up
     lean = math.atan2(dx, up)
     return math.degrees(lean), (com[0] - line_x) * math.cos(lean) / scale
+
+
+def _hand_up(landmarks: dict) -> bool:
+    """A clearly seen hand is above the shoulders, as when holding on."""
+    shoulders = [landmarks.get(f"{side}_SHOULDER") for side in ("LEFT", "RIGHT")]
+    if None in shoulders:
+        return False
+    return any(p[1] < _midpoint(*shoulders)[1] for p in _visible(landmarks, "WRIST").values())
 
 
 def _angle_label(degrees: float) -> str:
@@ -150,8 +163,9 @@ def classify_wall_angle(frames: list[FrameData], aspect: float) -> tuple[str, fl
     return label, angle, f"feet-to-hand line over {len(leans)} frames"
 
 
-def _upward_speeds(frames: list[FrameData], aspect: float, playback_speed: float):
-    """(timestamp, upward COM speed in body-lengths/s) wherever it can be trusted."""
+def _move_speeds(frames: list[FrameData], aspect: float, playback_speed: float):
+    """(timestamp, COM speed up and/or sideways in body-lengths/s) wherever it can
+    be trusted and a hand is up on the wall. Dropping counts as 0."""
     step = max(1, round(SPEED_WINDOW_S * _fps(frames) / playback_speed / 2))
     body = []
     for f in frames:
@@ -164,24 +178,28 @@ def _upward_speeds(frames: list[FrameData], aspect: float, playback_speed: float
     for i in range(step, len(frames) - step):
         (c0, s0), (c1, s1) = body[i - step], body[i + step]
         window = body[i - step:i + step + 1]
+        if not any(_hand_up(f.landmarks) for f in frames[i - step:i + step + 1]):
+            continue  # walking past the camera is also fast and sideways
         if any(c is None or not s for c, s in window):
             continue
         if abs(s1 - s0) > MAX_SCALE_CHANGE * max(s0, s1):
             continue
         dt = (frames[i + step].timestamp_s - frames[i - step].timestamp_s) * playback_speed
         scale = median(s for _, s in window)
-        out.append((frames[i].timestamp_s, (c0[1] - c1[1]) / scale / dt))
+        up, across = (c0[1] - c1[1]) / scale / dt, (c1[0] - c0[0]) / scale / dt
+        speed = 0.0 if up < -MAX_SINKING_SPEED else math.hypot(max(up, 0.0), across)
+        out.append((frames[i].timestamp_s, speed))
     return out
 
 
 def classify_movement(frames: list[FrameData], aspect: float, playback_speed: float = 1.0):
-    """(label, peak upward speed, start times of dynamic moves, reason).
+    """(label, peak speed, start times of dynamic moves, reason).
 
     `playback_speed` is how fast the clip plays against real life: 0.5 for
     footage slowed down to half speed. Assumes a static camera.
     """
     fps = _fps(frames)
-    speeds = _upward_speeds(frames, aspect, playback_speed)
+    speeds = _move_speeds(frames, aspect, playback_speed)
     if len(speeds) < MIN_MOVEMENT_SECONDS * fps:
         return UNKNOWN, None, [], "body not tracked for long enough"
     need = max(2, round(MIN_BURST_S / playback_speed * fps))
@@ -195,10 +213,12 @@ def classify_movement(frames: list[FrameData], aspect: float, playback_speed: fl
         run = [t] if v >= DYNAMIC_SPEED else []
     peak = round(max(v for _, v in speeds), 2)
     label = "dynamic" if moves else "static"
-    return label, peak, moves, f"{len(moves)} fast upward move(s)"
+    return label, peak, moves, f"{len(moves)} fast move(s) up or sideways"
 
 
-def classify_climb(frames: list[FrameData], aspect: float, playback_speed: float = 1.0) -> ClimbType:
-    """Classify a smoothed pose sequence. `aspect` is frame width / height."""
-    return ClimbType(*classify_wall_angle(frames, aspect),
-                     *classify_movement(frames, aspect, playback_speed))
+def classify_climb(frames: list[FrameData], aspect: float, playback_speed: float = 1.0,
+                   wall: str | None = None) -> ClimbType:
+    """Classify a smoothed pose sequence. `aspect` is frame width / height, `wall`
+    the wall angle if the person has given it."""
+    angle = (wall, None, "entered by hand") if wall else classify_wall_angle(frames, aspect)
+    return ClimbType(*angle, *classify_movement(frames, aspect, playback_speed))
