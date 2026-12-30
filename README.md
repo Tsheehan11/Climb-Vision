@@ -229,24 +229,24 @@ To score results against labels made by watching the clips:
 python scripts/score_outcomes.py analysis/outcome_labels.csv
 ```
 
-**What has been checked.** Besides tests on synthetic poses, 41 stock clips
+**What has been checked.** Besides tests on synthetic poses, 47 stock clips
 (`analysis/outcome_labels.csv`), labelled from still frames, with no finish
 marked:
 
 | What the clip shows | Clips | Detector |
 |---|---|---|
 | Ending not shown | 23 | `unknown` for all 23, as it should be |
-| Fall | 2 | 1 `fall`, 1 `unknown` |
-| Send (probable) | 1 | `unknown` |
-| Gave up | 7 | 1 wrongly called `fall`, 6 `unknown` |
-| Unclear even to a person | 8 | `unknown` for all 8 (not scored) |
+| Fall | 3 | 2 `fall`, 1 `unknown` |
+| Send | 2 | 1 wrongly called `fall`, 1 `unknown` |
+| Gave up | 8 | 1 wrongly called `fall`, 7 `unknown` |
+| Unclear even to a person | 11 | 1 `fall`, 10 `unknown` (not scored) |
 
-It found four drops in these clips and all four were real. But telling a fall
-from a controlled drop is **not reliable**: of the two drops it called falls, one
-was controlled. No rules were tuned on these clips. Accuracy on sends, and on
-falls filmed from behind, is **not known yet**: no fall clip is filmed from
-behind, and the cameras move, so the marked-finish mode hasn't been tried on real
-video.
+So of the 13 clips with a clear ending, 2 are right, 2 are wrong and 9 are
+`unknown`. It found seven drops: six were real, and one was the camera tilting up
+quickly. Telling a fall from a controlled drop is **not reliable yet**. No rules
+were tuned on these clips. No fall clip is filmed from behind, and nearly all the
+cameras move, so falls from behind and the marked-finish mode are **untested on
+real video**.
 
 Known problems: hands hidden in front of the body can be drawn in the wrong
 place, which hides a send; a climber who drops out of the frame may not count as
