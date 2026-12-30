@@ -1,26 +1,42 @@
-clip,outcome,notes
-pexels_5378342,not_shown,
-pexels_5379286,not_shown,
-pexels_5379294,not_shown,
-pexels_5379615,not_shown,
-pexels_5383064,not_shown,
-pexels_5916199,not_shown,
-pexels_5916781,not_shown,
-pexels_5916783,not_shown,
-pexels_6686766,not_shown,
-pexels_6702115,not_shown,
-pexels_6702517,not_shown,
-pexels_6702520,not_shown,
-pexels_7591466,not_shown,
-pexels_7591479,not_shown,
-pexels_7591542,not_shown,
-pexels_7591545,unclear,"Starts near the top, climbs down, then jumps off in control at about 22.2 s. Finish hold not identifiable. A bystander is in frame."
-pexels_7591547,not_shown,
-pexels_7591600,not_shown,
-pexels_7591793,not_shown,
-pexels_7591797,unclear,Lets go one-handed at about 35.2 s and drops out of the bottom of the frame. Landing not visible; fall or jump-off not certain.
-pexels_7591806,not_shown,
-pexels_7591840,not_shown,
-pexels_7591850,not_shown,
-pexels_7591856,not_shown,
-pexels_7591865,not_shown,
+clip,outcome,detected,view,url,notes
+pexels_5378342,not_shown,unknown,,,
+pexels_5379286,not_shown,unknown,,,
+pexels_5379294,not_shown,unknown,,,
+pexels_5379615,not_shown,unknown,,,
+pexels_5383064,not_shown,unknown,,,
+pexels_5916199,not_shown,unknown,,,
+pexels_5916781,not_shown,unknown,,,
+pexels_5916783,not_shown,unknown,,,
+pexels_6686766,not_shown,unknown,,,
+pexels_6702115,not_shown,unknown,,,
+pexels_6702517,not_shown,unknown,,,
+pexels_6702520,not_shown,unknown,,,
+pexels_7591466,not_shown,unknown,,,
+pexels_7591479,not_shown,unknown,,,
+pexels_7591542,not_shown,unknown,,,
+pexels_7591545,unclear,unknown,,,"Starts near the top, climbs down, then jumps off in control at about 22.2 s. Finish hold not identifiable. A bystander is in frame."
+pexels_7591547,not_shown,unknown,,,
+pexels_7591600,not_shown,unknown,,,
+pexels_7591793,not_shown,unknown,,,
+pexels_7591797,unclear,unknown,,,Lets go one-handed at about 35.2 s and drops out of the bottom of the frame. Landing not visible; fall or jump-off not certain.
+pexels_7591806,not_shown,unknown,,,
+pexels_7591840,not_shown,unknown,,,
+pexels_7591850,not_shown,unknown,,,
+pexels_7591856,not_shown,unknown,,,
+pexels_7591865,not_shown,unknown,,,
+pexels_5916779,fall,fall,side,https://www.pexels.com/video/man-attempt-to-jump-climb-on-the-wall-then-fell-down-5916779/,"Jumps for a hold, catches it one-handed, swings out and loses it"
+pexels_17270920,fall,unknown,above,https://www.pexels.com/video/a-man-falling-down-while-practising-rock-climbing-17270920/,Outdoor rope fall; could be a deliberate let-go
+pexels_6702120,send,unknown,behind,https://www.pexels.com/video/woman-climbing-a-wall-6702120/,"Both hands on the big hold near the top, not certain it is the finish. Wrists drawn on the back, so the match is missed"
+pexels_7591463,gave_up,unknown,side,https://www.pexels.com/video/a-man-doing-rock-climbing-7591463/,"Lets go in control, lands below the frame"
+pexels_7591477,gave_up,unknown,behind,https://www.pexels.com/video/a-man-dropping-from-a-wall-7591477/,Controlled drop; second hand never joins the high hold
+pexels_7591605,gave_up,unknown,behind,https://www.pexels.com/video/a-man-climbing-a-wall-7591605/,Same climber and move as 7591795
+pexels_7591795,gave_up,unknown,side,https://www.pexels.com/video/indoor-wall-climbing-activity-7591795/,"Same climber and move as 7591605, so not independent"
+pexels_7591809,gave_up,unknown,side,https://www.pexels.com/video/a-man-climbing-a-wall-7591809/,Steps down to the mat; looks like slow motion
+pexels_5916785,gave_up,fall,side,https://www.pexels.com/video/man-in-black-wall-climbing-without-safety-harness-5916785/,Controlled drop
+pexels_6687074,gave_up,unknown,above,https://www.pexels.com/video/woman-climbing-the-wall-6687074/,"Sits on the rope, no landing"
+pexels_7591536,unclear,unknown,side,https://www.pexels.com/video/a-man-jumping-off-from-the-wall-7591536/,Starts already hanging; controlled release
+pexels_7591854,unclear,unknown,side,https://www.pexels.com/video/a-man-jumping-off-the-climbing-wall-7591854/,Slip or let-go not visible
+pexels_6702123,unclear,unknown,side,https://www.pexels.com/video/man-climbing-artificial-rocks-6702123/,Controlled jump; finish hold not identifiable
+pexels_5378336,unclear,unknown,behind,https://www.pexels.com/video/woman-going-down-from-the-climbing-wall-5378336/,Slip or step-down not clear
+pexels_5383056,unclear,unknown,behind,https://www.pexels.com/video/a-man-going-down-from-the-climbing-wall-5383056/,Already being lowered on the rope at the start
+pexels_5379284,unclear,unknown,behind,https://www.pexels.com/video/two-people-training-on-practice-climbing-wall-5379284/,Already being lowered on the rope at the start

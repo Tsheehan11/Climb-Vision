@@ -155,7 +155,8 @@ def judge_outcome(k: Kinematics, drops: list[Drop], raw: list[FrameData],
                        f"both hands on the marked finish for {(held[1] - held[0] + 1) / k.fps:.1f}s")
 
     if drop and drop.kind == "fall":
-        return out(FALL, "medium", drop.release_s, *drop.reasons)
+        # without a marked finish this could also be a send followed by a clumsy jump-off
+        return out(FALL, "low" if finish is None else "medium", drop.release_s, *drop.reasons)
 
     came_down = drop.release_s if drop else _climbed_down_s(k, end)
     if came_down is None:

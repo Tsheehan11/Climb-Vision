@@ -229,12 +229,28 @@ To score results against labels made by watching the clips:
 python scripts/score_outcomes.py analysis/outcome_labels.csv
 ```
 
-**What has been checked.** The rules pass tests on synthetic poses. On 25 stock
-clips, 23 don't show an ending and all 23 correctly got `unknown`; nobody could
-label the other two with confidence. So send and fall accuracy on real video has
-**not been measured yet** for these rules. Known problems: the tracker can follow
-a bystander instead of the climber, a low jump-off can be too slow to count as a
-drop, and a panning camera makes heights unreliable.
+**What has been checked.** Besides tests on synthetic poses, 41 stock clips
+(`analysis/outcome_labels.csv`), labelled from still frames, with no finish
+marked:
+
+| What the clip shows | Clips | Detector |
+|---|---|---|
+| Ending not shown | 23 | `unknown` for all 23, as it should be |
+| Fall | 2 | 1 `fall`, 1 `unknown` |
+| Send (probable) | 1 | `unknown` |
+| Gave up | 7 | 1 wrongly called `fall`, 6 `unknown` |
+| Unclear even to a person | 8 | `unknown` for all 8 (not scored) |
+
+It found four drops in these clips and all four were real. But telling a fall
+from a controlled drop is **not reliable**: of the two drops it called falls, one
+was controlled. No rules were tuned on these clips. Accuracy on sends, and on
+falls filmed from behind, is **not known yet**: no fall clip is filmed from
+behind, and the cameras move, so the marked-finish mode hasn't been tried on real
+video.
+
+Known problems: hands hidden in front of the body can be drawn in the wrong
+place, which hides a send; a climber who drops out of the frame may not count as
+a drop; a panning camera makes heights unreliable.
 
 ## Climb type (experimental)
 
