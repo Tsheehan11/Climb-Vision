@@ -100,7 +100,7 @@ def _frame_lean(before: FrameData, now: FrameData, after: FrameData, aspect: flo
     """(signed lean of the feet-to-hand line in degrees, body offset from it in
     body-lengths), both positive towards the right of the image, or None."""
     square = _square(now.landmarks, aspect)
-    com, scale = estimate_center_of_mass(square), _body_scale(square)
+    com, scale = estimate_center_of_mass(square), _body_scale(square, 1.0)
     hands = _visible(now.landmarks, "WRIST").values()
     if not hands or com is None or not scale:
         return None
@@ -159,7 +159,7 @@ def _upward_speeds(frames: list[FrameData], aspect: float, playback_speed: float
         com = estimate_center_of_mass(square)
         if com and not _in_frame((com[0] / aspect, com[1])):
             com = None  # climber has left the picture; the pose is a guess
-        body.append((com, _body_scale(square)))
+        body.append((com, _body_scale(square, 1.0)))
     out = []
     for i in range(step, len(frames) - step):
         (c0, s0), (c1, s1) = body[i - step], body[i + step]
