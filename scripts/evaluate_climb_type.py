@@ -42,7 +42,7 @@ def main():
             "wall_label": label["wall_angle"], "wall_result": result.wall_angle,
             "wall_deg": result.wall_angle_deg, "wall_reason": result.wall_angle_reason,
             "movement_label": label["movement"], "movement_result": result.movement,
-            "peak_upward_speed": result.peak_upward_speed,
+            "peak_move_speed": result.peak_move_speed,
             "dynamic_moves_s": " ".join(map(str, result.dynamic_moves_s)),
         })
         print(f"{label['clip']}: wall {result.wall_angle}, movement {result.movement}", flush=True)
