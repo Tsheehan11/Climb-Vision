@@ -40,6 +40,10 @@ FLOOR_PERCENTILE = 97       # lowest-foot height the climber reaches = the mat
 MIN_FOOT_CLEARANCE = 0.4    # lowest foot this far above the mat (body-scales)
 MIN_COM_CLEARANCE = 2.2     # COM higher than it would be standing on the mat
 REENTRY_FOOT_CLEARANCE = 1.0  # after a drop, feet must clearly leave the mat again
+# standing on the mat, used to decide whether the mat is in the clip at all
+STAND_FOOT_BAND = 0.25      # both ankles level, and the lowest foot this close to the lowest point
+STAND_COM_RANGE = (1.4, 2.4)  # COM height above the lowest foot when standing
+STAND_MIN_S = 0.4
 MIN_STATE_RUN_S = 0.5
 MIN_WALL_RUN_S = 1.0        # shorter "on wall" blips are sit-start shuffles, not climbing
 MAX_STATE_GAP_S = 0.3
@@ -60,7 +64,8 @@ class Kinematics:
     foot_visibility: np.ndarray
     present: np.ndarray      # bool: a real, fully framed climber is being tracked
     on_wall: np.ndarray      # bool: present and off the mat (filled in by label_on_wall)
-    floor_y: float
+    floor_y: float           # lowest foot height reached; the mat only if mat_seen
+    mat_seen: bool = False   # filled in by label_on_wall
 
     def velocity(self, track: np.ndarray, half_window: int = 2) -> np.ndarray:
         """Central-difference velocity of an (n, 2) track in body-scales/sec."""
@@ -150,8 +155,10 @@ def build_kinematics(raw: list[FrameData], smoothed: list[FrameData], fps: float
     scale = _rolling_nanmedian(scale, int(fps * 0.5))
 
     half = int(round(TRACK_WINDOW_S * fps))
-    kernel = np.ones(2 * half + 1) / (2 * half + 1)
-    tracked = np.convolve(detected.astype(float), kernel, mode="same") >= TRACK_MIN_FRAC
+    # fraction of the frames that exist in the window, so the clip's ends aren't penalized
+    seen = np.convolve(np.pad(detected.astype(float), half), np.ones(2 * half + 1), mode="valid")
+    window = np.convolve(np.pad(np.ones(n), half), np.ones(2 * half + 1), mode="valid")
+    tracked = seen / window >= TRACK_MIN_FRAC
     present = tracked & detected & framed & (torso_vis >= MIN_TORSO_VISIBILITY) & ~np.isnan(scale)
 
     if present.any():
@@ -167,16 +174,38 @@ def build_kinematics(raw: list[FrameData], smoothed: list[FrameData], fps: float
                       present=present, on_wall=np.zeros(n, dtype=bool), floor_y=floor_y)
 
 
+def stands_on_mat(k: Kinematics) -> bool:
+    """
+    True if the climber stands at the lowest point their feet reach: feet
+    level, torso upright, COM at standing height. If they never do, the clip
+    starts and ends mid-climb and that lowest point is a foothold, not the mat.
+    """
+    with np.errstate(invalid="ignore"):
+        standing = (k.present
+                    & (np.abs(k.floor_y - k.lowest_foot_y) / k.scale < STAND_FOOT_BAND)
+                    & (np.abs(k.ankles[:, 0, 1] - k.ankles[:, 1, 1]) / k.scale < STAND_FOOT_BAND)
+                    & (np.abs(k.shoulder_mid[:, 0] - k.hip_mid[:, 0]) / k.scale < 0.35))
+        com_height = (k.lowest_foot_y - k.com[:, 1]) / k.scale
+        standing &= (com_height > STAND_COM_RANGE[0]) & (com_height < STAND_COM_RANGE[1])
+    return any(e - s + 1 >= STAND_MIN_S * k.fps for s, e in runs_of(standing))
+
+
 def label_on_wall(k: Kinematics, drops: list | None = None) -> None:
     """
     Sets k.on_wall: present, feet off the mat, COM higher than standing height.
     `drops` (from falls.detect_drops) end an attempt: from release until the
     feet clearly leave the mat again, the climber is on the ground.
+
+    If the mat never shows (nobody stands on it and nobody drops to it), the
+    height checks mean nothing and every frame with a climber counts.
     """
+    k.mat_seen = bool(drops) or stands_on_mat(k)
     with np.errstate(invalid="ignore"):
         foot_clear = (k.floor_y - k.lowest_foot_y) / k.scale
         com_clear = (k.floor_y - k.com[:, 1]) / k.scale
-        on = k.present & (foot_clear > MIN_FOOT_CLEARANCE) & (com_clear > MIN_COM_CLEARANCE)
+        on = k.present.copy()
+        if k.mat_seen:
+            on &= (foot_clear > MIN_FOOT_CLEARANCE) & (com_clear > MIN_COM_CLEARANCE)
 
     for d in drops or []:
         i = d.release_frame
