@@ -39,7 +39,8 @@ from src.features import (  # noqa: E402
 from src.overlay import SKELETON_EDGES  # noqa: E402
 from src.analysis import analyze  # noqa: E402
 
-MARGIN_RATIO = 0.15
+MARGIN_RATIO = 0.3   # same as find_com_over_base_runs, for drawing the band
+MIN_FOOT_VIS = 0.5
 FOOT_NAMES = ("LEFT_ANKLE", "RIGHT_ANKLE", "LEFT_FOOT_INDEX", "RIGHT_FOOT_INDEX")
 TORSO_NAMES = ("LEFT_SHOULDER", "RIGHT_SHOULDER", "LEFT_HIP", "RIGHT_HIP")
 
@@ -50,7 +51,7 @@ def frame_metrics(f: FrameData, aspect: float):
     if not f.detected:
         return None
     com = estimate_center_of_mass(f.landmarks)
-    base = base_of_support_x_range(f.landmarks)
+    base = base_of_support_x_range(f.landmarks, MIN_FOOT_VIS)
     scale = _body_scale(f.landmarks, aspect)
     if com is None or base is None or not scale:
         return None

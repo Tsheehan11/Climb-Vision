@@ -38,11 +38,12 @@ SCALE_BAND = (0.65, 1.4)    # vs. the clip's median body scale; rejects walking 
 # --- on-wall state ---------------------------------------------------------
 FLOOR_PERCENTILE = 97       # lowest-foot height the climber reaches = the mat
 MIN_FOOT_CLEARANCE = 0.4    # lowest foot this far above the mat (body-scales)
-MIN_COM_CLEARANCE = 2.2     # COM higher than it would be standing on the mat
+STAND_MIN_COM_HEIGHT = 1.4  # COM this far above the lowest foot = legs under the body
+STAND_MAX_LEAN = 0.5        # shoulders at most this far sideways of the hips when standing
 REENTRY_FOOT_CLEARANCE = 1.0  # after a drop, feet must clearly leave the mat again
 # standing on the mat, used to decide whether the mat is in the clip at all
 STAND_FOOT_BAND = 0.25      # both ankles level, and the lowest foot this close to the lowest point
-STAND_COM_RANGE = (1.4, 2.4)  # COM height above the lowest foot when standing
+STAND_MAX_COM_HEIGHT = 2.4  # COM higher than this above the feet is not a standing body
 STAND_MIN_S = 0.4
 MIN_STATE_RUN_S = 0.5
 MIN_WALL_RUN_S = 1.0        # shorter "on wall" blips are sit-start shuffles, not climbing
@@ -191,13 +192,15 @@ def stands_on_mat(k: Kinematics) -> bool:
                     & (np.abs(k.ankles[:, 0, 1] - k.ankles[:, 1, 1]) / k.scale < STAND_FOOT_BAND)
                     & (np.abs(k.shoulder_mid[:, 0] - k.hip_mid[:, 0]) / k.scale < 0.35))
         com_height = (k.lowest_foot_y - k.com[:, 1]) / k.scale
-        standing &= (com_height > STAND_COM_RANGE[0]) & (com_height < STAND_COM_RANGE[1])
+        standing &= (com_height > STAND_MIN_COM_HEIGHT) & (com_height < STAND_MAX_COM_HEIGHT)
     return any(e - s + 1 >= STAND_MIN_S * k.fps for s, e in runs_of(standing))
 
 
 def label_on_wall(k: Kinematics, drops: list | None = None) -> None:
     """
-    Sets k.on_wall: present, feet off the mat, COM higher than standing height.
+    Sets k.on_wall: present, and not standing or walking on the mat (a foot at
+    mat height under an upright body). Low sit starts and stretched-out moves
+    near the mat count as climbing.
     `drops` (from falls.detect_drops) end an attempt: from release until the
     feet clearly leave the mat again, the climber is on the ground.
 
@@ -207,10 +210,13 @@ def label_on_wall(k: Kinematics, drops: list | None = None) -> None:
     k.mat_seen = bool(drops) or stands_on_mat(k)
     with np.errstate(invalid="ignore"):
         foot_clear = (k.floor_y - k.lowest_foot_y) / k.scale
-        com_clear = (k.floor_y - k.com[:, 1]) / k.scale
+        com_height = (k.lowest_foot_y - k.com[:, 1]) / k.scale
+        lean = np.abs(k.shoulder_mid[:, 0] - k.hip_mid[:, 0]) / k.scale
+        on_mat = ((foot_clear < MIN_FOOT_CLEARANCE) & (com_height > STAND_MIN_COM_HEIGHT)
+                  & (lean < STAND_MAX_LEAN))
         on = k.present.copy()
         if k.mat_seen:
-            on &= (foot_clear > MIN_FOOT_CLEARANCE) & (com_clear > MIN_COM_CLEARANCE)
+            on &= ~on_mat
 
     for d in drops or []:
         i = d.release_frame
